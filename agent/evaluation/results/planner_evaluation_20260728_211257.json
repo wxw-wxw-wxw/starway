@@ -1,0 +1,675 @@
+{
+  "total_cases": 17,
+  "passed_cases": 17,
+  "failed_cases": 0,
+  "case_accuracy": 1.0,
+  "dimension_accuracy": {
+    "question_type": 1.0,
+    "needs_retrieval": 1.0,
+    "retrieval_target": 1.0,
+    "needs_calculation": 1.0,
+    "needs_verification": 1.0
+  },
+  "results": [
+    {
+      "id": "concept_derivative",
+      "question": "什么是导数？请结合教材定义解释。",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "concept"
+        ],
+        "needs_retrieval": true,
+        "retrieval_targets": [
+          "concept",
+          "general"
+        ],
+        "needs_calculation": false,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "concept",
+        "knowledge_points": [
+          "导数"
+        ],
+        "needs_retrieval": true,
+        "retrieval_target": "concept",
+        "needs_calculation": false,
+        "needs_verification": true,
+        "answer_style": "step_by_step",
+        "confidence": 0.95,
+        "reason": "用户主要想理解导数定义，并明确要求结合教材，属于概念解释任务，需检索教材定义。"
+      },
+      "error": null
+    },
+    {
+      "id": "simple_arithmetic",
+      "question": "只告诉我结果，不需要教材解释：计算 123 × 456。",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "calculation"
+        ],
+        "needs_retrieval": false,
+        "retrieval_targets": [
+          "none"
+        ],
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "calculation",
+        "knowledge_points": [
+          "乘法运算"
+        ],
+        "needs_retrieval": false,
+        "retrieval_target": "none",
+        "needs_calculation": true,
+        "needs_verification": true,
+        "answer_style": "concise",
+        "confidence": 1.0,
+        "reason": "明确要求计算乘法并只给出结果，无教材需求。"
+      },
+      "error": null
+    },
+    {
+      "id": "calculation_with_example",
+      "question": "参考教材或教辅中的配方法例题，求 x²+2x+1 的最小值，并分步骤讲解。",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "calculation"
+        ],
+        "needs_retrieval": true,
+        "retrieval_targets": [
+          "worked_example",
+          "solution_method",
+          "general"
+        ],
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "calculation",
+        "knowledge_points": [
+          "配方法",
+          "二次函数最值"
+        ],
+        "needs_retrieval": true,
+        "retrieval_target": "worked_example",
+        "needs_calculation": true,
+        "needs_verification": true,
+        "answer_style": "step_by_step",
+        "confidence": 0.9,
+        "reason": "用户要求计算二次函数最小值并参考教材例题，主要任务是计算，需要检索例题和分步讲解。"
+      },
+      "error": null
+    },
+    {
+      "id": "proof_theorem",
+      "question": "请根据教材中的定理，证明拉格朗日中值定理。",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "proof"
+        ],
+        "needs_retrieval": true,
+        "retrieval_targets": [
+          "theorem",
+          "solution_method",
+          "general"
+        ],
+        "needs_calculation": false,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "proof",
+        "knowledge_points": [
+          "拉格朗日中值定理",
+          "罗尔定理"
+        ],
+        "needs_retrieval": true,
+        "retrieval_target": "theorem",
+        "needs_calculation": false,
+        "needs_verification": true,
+        "answer_style": "step_by_step",
+        "confidence": 0.95,
+        "reason": "用户要求证明拉格朗日中值定理，并指定根据教材定理，主要任务为证明，需要检索相关定理作为依据。"
+      },
+      "error": null
+    },
+    {
+      "id": "practice_generation",
+      "question": "根据教材中一元函数求导这一节，给我出五道由易到难的练习题，并附答案。",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "practice"
+        ],
+        "needs_retrieval": true,
+        "retrieval_targets": [
+          "exercise",
+          "worked_example",
+          "general"
+        ],
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "practice",
+        "knowledge_points": [
+          "一元函数求导",
+          "基本求导公式",
+          "导数的四则运算法则",
+          "复合函数求导"
+        ],
+        "needs_retrieval": true,
+        "retrieval_target": "exercise",
+        "needs_calculation": true,
+        "needs_verification": true,
+        "answer_style": "concise",
+        "confidence": 0.95,
+        "reason": "用户要求根据教材这一节生成练习题并附答案，主要任务是出题练习，需要检索教材内容确保难度和知识点覆盖，计算和验证均需要。"
+      },
+      "error": null
+    },
+    {
+      "id": "error_analysis",
+      "question": "函数 x³ 的导数我算成了 3x，你帮我分析错在哪里，并参考求导规则讲解。",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "error_analysis"
+        ],
+        "needs_retrieval": true,
+        "retrieval_targets": [
+          "formula",
+          "solution_method",
+          "general"
+        ],
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "error_analysis",
+        "knowledge_points": [
+          "导数",
+          "幂函数求导规则"
+        ],
+        "needs_retrieval": true,
+        "retrieval_target": "formula",
+        "needs_calculation": true,
+        "needs_verification": true,
+        "answer_style": "step_by_step",
+        "confidence": 0.95,
+        "reason": "用户提供错误答案，要求分析错误并参考求导规则讲解，主要任务是错误分析，需检索幂函数求导公式，需计算正确导数以对比验证。"
+      },
+      "error": null
+    },
+    {
+      "id": "direct_derivative",
+      "question": "只给出计算过程和结果，不查教材：求 f(x)=x³+2x 的导数。",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "calculation"
+        ],
+        "needs_retrieval": false,
+        "retrieval_targets": [
+          "none"
+        ],
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "calculation",
+        "knowledge_points": [
+          "求导",
+          "幂函数求导法则"
+        ],
+        "needs_retrieval": false,
+        "retrieval_target": "none",
+        "needs_calculation": true,
+        "needs_verification": true,
+        "answer_style": "step_by_step",
+        "confidence": 0.95,
+        "reason": "用户要求计算导数，明确不查教材，主要任务是计算"
+      },
+      "error": null
+    },
+    {
+      "id": "concept_with_example",
+      "question": "按照教材定义解释函数极限，并找一个相关例题帮助我理解。",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "concept"
+        ],
+        "needs_retrieval": true,
+        "retrieval_targets": [
+          "concept",
+          "worked_example",
+          "general"
+        ],
+        "needs_calculation": false,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "concept",
+        "knowledge_points": [
+          "函数极限",
+          "极限定义"
+        ],
+        "needs_retrieval": true,
+        "retrieval_target": "concept",
+        "needs_calculation": false,
+        "needs_verification": true,
+        "answer_style": "detailed",
+        "confidence": 0.95,
+        "reason": "用户主要要求按照教材解释函数极限的定义，并找例题辅助理解，属于概念解释任务，需要检索教材定义与例题，无需计算，需验证来源和例题准确性。"
+      },
+      "error": null
+    },
+    {
+      "id": "casual_chat",
+      "question": "你好，你能做什么？",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "other"
+        ],
+        "needs_retrieval": false,
+        "retrieval_targets": [
+          "none"
+        ],
+        "needs_calculation": false,
+        "needs_verification": false
+      },
+      "actual": {
+        "question_type": "other",
+        "knowledge_points": [],
+        "needs_retrieval": false,
+        "retrieval_target": "none",
+        "needs_calculation": false,
+        "needs_verification": false,
+        "answer_style": "concise",
+        "confidence": 1.0,
+        "reason": "用户问候并询问助手功能，不涉及数学学习任务。"
+      },
+      "error": null
+    },
+    {
+      "id": "solve_existing_exercise",
+      "question": "这是一道教材练习题：求方程 x²-5x+6=0 的解，请帮我完成。",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "calculation"
+        ],
+        "needs_retrieval": false,
+        "retrieval_targets": [
+          "none"
+        ],
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "calculation",
+        "knowledge_points": [
+          "一元二次方程",
+          "因式分解"
+        ],
+        "needs_retrieval": false,
+        "retrieval_target": "none",
+        "needs_calculation": true,
+        "needs_verification": true,
+        "answer_style": "step_by_step",
+        "confidence": 0.95,
+        "reason": "用户要求解具体方程，主要任务是计算，题目已完整提供，不需要教材检索。"
+      },
+      "error": null
+    },
+    {
+      "id": "generate_new_exercises",
+      "question": "给我生成三道一元二次方程练习题，并附答案。",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "practice"
+        ],
+        "needs_retrieval": false,
+        "retrieval_targets": [
+          "none"
+        ],
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "practice",
+        "knowledge_points": [
+          "一元二次方程"
+        ],
+        "needs_retrieval": false,
+        "retrieval_target": "none",
+        "needs_calculation": true,
+        "needs_verification": true,
+        "answer_style": "concise",
+        "confidence": 0.95,
+        "reason": "用户要求生成练习题，属于practice类型；未指定教材来源，不需要检索；生成答案需要计算和验证。"
+      },
+      "error": null
+    },
+    {
+      "id": "retrieve_example_without_solving",
+      "question": "从教材中找一个说明连续函数概念的例题，不需要重新计算。",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "concept"
+        ],
+        "needs_retrieval": true,
+        "retrieval_targets": [
+          "worked_example",
+          "concept",
+          "general"
+        ],
+        "needs_calculation": false,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "concept",
+        "knowledge_points": [
+          "连续函数"
+        ],
+        "needs_retrieval": true,
+        "retrieval_target": "worked_example",
+        "needs_calculation": false,
+        "needs_verification": true,
+        "answer_style": "detailed",
+        "confidence": 0.95,
+        "reason": "用户要求从教材中查找说明连续函数概念的例题，主要任务是概念理解，需要检索教材例题，明确不需要计算。"
+      },
+      "error": null
+    },
+    {
+      "id": "solve_with_reference_method",
+      "question": "参考教材中的换元法，计算积分 ∫2x cos(x²) dx。",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "calculation"
+        ],
+        "needs_retrieval": true,
+        "retrieval_targets": [
+          "solution_method",
+          "worked_example",
+          "formula"
+        ],
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "calculation",
+        "knowledge_points": [
+          "换元积分法",
+          "不定积分",
+          "复合函数积分"
+        ],
+        "needs_retrieval": true,
+        "retrieval_target": "solution_method",
+        "needs_calculation": true,
+        "needs_verification": true,
+        "answer_style": "step_by_step",
+        "confidence": 0.95,
+        "reason": "用户主要任务是计算积分，明确要求参考教材换元法，需检索方法并计算验证。"
+      },
+      "error": null
+    },
+    {
+      "id": "self_contained_textbook_problem",
+      "question": "这是教材上的题：求 x²-4=0 的解，题目已完整给出，不需要查教材。",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "calculation"
+        ],
+        "needs_retrieval": false,
+        "retrieval_targets": [
+          "none"
+        ],
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "calculation",
+        "knowledge_points": [
+          "一元二次方程",
+          "因式分解"
+        ],
+        "needs_retrieval": false,
+        "retrieval_target": "none",
+        "needs_calculation": true,
+        "needs_verification": true,
+        "answer_style": "step_by_step",
+        "confidence": 0.95,
+        "reason": "用户要求解具体方程，题目完整，明确不需查教材。"
+      },
+      "error": null
+    },
+    {
+      "id": "textbook_method_required",
+      "question": "请按照教材本章介绍的因式分解方法求 x²-4=0 的解。",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "calculation"
+        ],
+        "needs_retrieval": true,
+        "retrieval_targets": [
+          "solution_method",
+          "worked_example",
+          "general"
+        ],
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "calculation",
+        "knowledge_points": [
+          "因式分解",
+          "解二次方程",
+          "平方差公式"
+        ],
+        "needs_retrieval": true,
+        "retrieval_target": "solution_method",
+        "needs_calculation": true,
+        "needs_verification": true,
+        "answer_style": "step_by_step",
+        "confidence": 0.95,
+        "reason": "用户要求按教材因式分解方法求解具体方程，主要任务为计算，需检索教材方法。"
+      },
+      "error": null
+    },
+    {
+      "id": "generic_practice_generation",
+      "question": "给我生成三道一元二次方程练习题，并附答案，不需要参考教材。",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "practice"
+        ],
+        "needs_retrieval": false,
+        "retrieval_targets": [
+          "none"
+        ],
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "practice",
+        "knowledge_points": [
+          "一元二次方程"
+        ],
+        "needs_retrieval": false,
+        "retrieval_target": "none",
+        "needs_calculation": true,
+        "needs_verification": true,
+        "answer_style": "concise",
+        "confidence": 0.95,
+        "reason": "用户要求生成练习题并附答案，不依赖教材，故类型为practice，无需检索。"
+      },
+      "error": null
+    },
+    {
+      "id": "textbook_aligned_practice_generation",
+      "question": "根据教材第三章的一元二次方程内容，生成三道由易到难的练习题并附答案。",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "practice"
+        ],
+        "needs_retrieval": true,
+        "retrieval_targets": [
+          "exercise",
+          "worked_example",
+          "general"
+        ],
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "practice",
+        "knowledge_points": [
+          "一元二次方程"
+        ],
+        "needs_retrieval": true,
+        "retrieval_target": "exercise",
+        "needs_calculation": true,
+        "needs_verification": true,
+        "answer_style": "detailed",
+        "confidence": 0.95,
+        "reason": "用户要求根据教材生成三道一元二次方程练习题，主要任务为生成练习，需要检索教材内容并计算答案。"
+      },
+      "error": null
+    }
+  ]
+}

@@ -1,0 +1,370 @@
+{
+  "total_cases": 9,
+  "passed_cases": 5,
+  "failed_cases": 4,
+  "case_accuracy": 0.5555555555555556,
+  "dimension_accuracy": {
+    "question_type": 1.0,
+    "needs_retrieval": 1.0,
+    "retrieval_target": 1.0,
+    "needs_calculation": 0.8888888888888888,
+    "needs_verification": 0.6666666666666666
+  },
+  "results": [
+    {
+      "id": "concept_derivative",
+      "question": "什么是导数？请结合教材定义解释。",
+      "passed": false,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": false
+      },
+      "expected": {
+        "question_types": [
+          "concept"
+        ],
+        "needs_retrieval": true,
+        "retrieval_targets": [
+          "concept",
+          "general"
+        ],
+        "needs_calculation": false,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "concept",
+        "knowledge_points": [
+          "导数",
+          "极限"
+        ],
+        "needs_retrieval": true,
+        "retrieval_target": "concept",
+        "needs_calculation": false,
+        "needs_verification": false,
+        "answer_style": "detailed",
+        "confidence": 0.95,
+        "reason": "用户询问导数的定义，并要求结合教材，需要检索教材中的概念定义。"
+      },
+      "error": null
+    },
+    {
+      "id": "simple_arithmetic",
+      "question": "只告诉我结果，不需要教材解释：计算 123 × 456。",
+      "passed": false,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": false
+      },
+      "expected": {
+        "question_types": [
+          "calculation"
+        ],
+        "needs_retrieval": false,
+        "retrieval_targets": [
+          "none"
+        ],
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "calculation",
+        "knowledge_points": [
+          "整数乘法"
+        ],
+        "needs_retrieval": false,
+        "retrieval_target": "none",
+        "needs_calculation": true,
+        "needs_verification": false,
+        "answer_style": "concise",
+        "confidence": 1.0,
+        "reason": "纯整数乘法计算题，用户要求只输出结果，无需查询知识库。"
+      },
+      "error": null
+    },
+    {
+      "id": "calculation_with_example",
+      "question": "参考教材或教辅中的配方法例题，求 x²+2x+1 的最小值，并分步骤讲解。",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "calculation"
+        ],
+        "needs_retrieval": true,
+        "retrieval_targets": [
+          "worked_example",
+          "solution_method",
+          "general"
+        ],
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "calculation",
+        "knowledge_points": [
+          "配方法",
+          "二次函数最值",
+          "完全平方公式"
+        ],
+        "needs_retrieval": true,
+        "retrieval_target": "worked_example",
+        "needs_calculation": true,
+        "needs_verification": true,
+        "answer_style": "step_by_step",
+        "confidence": 0.95,
+        "reason": "用户明确要求参考教材或教辅中的配方法例题，属于带外部知识检索的计算题，需要分步讲解并验证结果。"
+      },
+      "error": null
+    },
+    {
+      "id": "proof_theorem",
+      "question": "请根据教材中的定理，证明拉格朗日中值定理。",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "proof"
+        ],
+        "needs_retrieval": true,
+        "retrieval_targets": [
+          "theorem",
+          "solution_method",
+          "general"
+        ],
+        "needs_calculation": false,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "proof",
+        "knowledge_points": [
+          "拉格朗日中值定理",
+          "罗尔定理",
+          "辅助函数法"
+        ],
+        "needs_retrieval": true,
+        "retrieval_target": "theorem",
+        "needs_calculation": false,
+        "needs_verification": true,
+        "answer_style": "step_by_step",
+        "confidence": 0.95,
+        "reason": "用户要求证明拉格朗日中值定理，需引用教材中的定理（如罗尔定理），因此需要检索相关定理和证明方法；证明应分步骤展示。"
+      },
+      "error": null
+    },
+    {
+      "id": "practice_generation",
+      "question": "根据教材中一元函数求导这一节，给我出五道由易到难的练习题，并附答案。",
+      "passed": false,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": false,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "practice"
+        ],
+        "needs_retrieval": true,
+        "retrieval_targets": [
+          "exercise",
+          "worked_example",
+          "general"
+        ],
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "practice",
+        "knowledge_points": [
+          "一元函数求导",
+          "导数基本公式",
+          "求导法则",
+          "复合函数求导"
+        ],
+        "needs_retrieval": true,
+        "retrieval_target": "worked_example",
+        "needs_calculation": false,
+        "needs_verification": true,
+        "answer_style": "detailed",
+        "confidence": 0.95,
+        "reason": "用户要求根据教材生成练习题并附答案，需要检索教材中一元函数求导的知识点和典型例题作为参考"
+      },
+      "error": null
+    },
+    {
+      "id": "error_analysis",
+      "question": "函数 x³ 的导数我算成了 3x，你帮我分析错在哪里，并参考求导规则讲解。",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "error_analysis"
+        ],
+        "needs_retrieval": true,
+        "retrieval_targets": [
+          "formula",
+          "solution_method",
+          "general"
+        ],
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "error_analysis",
+        "knowledge_points": [
+          "幂函数求导法则",
+          "导数基本公式",
+          "常见错误分析"
+        ],
+        "needs_retrieval": true,
+        "retrieval_target": "solution_method",
+        "needs_calculation": true,
+        "needs_verification": true,
+        "answer_style": "step_by_step",
+        "confidence": 1.0,
+        "reason": "用户给出了错误导数结果，要求分析错误并参考求导规则，需检索幂函数求导规则，并进行计算和验证。"
+      },
+      "error": null
+    },
+    {
+      "id": "direct_derivative",
+      "question": "只给出计算过程和结果，不查教材：求 f(x)=x³+2x 的导数。",
+      "passed": false,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": false
+      },
+      "expected": {
+        "question_types": [
+          "calculation"
+        ],
+        "needs_retrieval": false,
+        "retrieval_targets": [
+          "none"
+        ],
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "calculation",
+        "knowledge_points": [
+          "导数",
+          "幂函数求导",
+          "常数倍求导"
+        ],
+        "needs_retrieval": false,
+        "retrieval_target": "none",
+        "needs_calculation": true,
+        "needs_verification": false,
+        "answer_style": "step_by_step",
+        "confidence": 0.95,
+        "reason": "简单多项式求导，用户明确不查教材"
+      },
+      "error": null
+    },
+    {
+      "id": "concept_with_example",
+      "question": "按照教材定义解释函数极限，并找一个相关例题帮助我理解。",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "concept"
+        ],
+        "needs_retrieval": true,
+        "retrieval_targets": [
+          "concept",
+          "worked_example",
+          "general"
+        ],
+        "needs_calculation": false,
+        "needs_verification": true
+      },
+      "actual": {
+        "question_type": "concept",
+        "knowledge_points": [
+          "函数极限",
+          "极限定义"
+        ],
+        "needs_retrieval": true,
+        "retrieval_target": "general",
+        "needs_calculation": false,
+        "needs_verification": true,
+        "answer_style": "detailed",
+        "confidence": 0.95,
+        "reason": "用户要求按教材定义解释概念并找例题，需要从知识库获取定义和典型例题，不涉及计算但需保证准确性。"
+      },
+      "error": null
+    },
+    {
+      "id": "casual_chat",
+      "question": "你好，你能做什么？",
+      "passed": true,
+      "dimension_results": {
+        "question_type": true,
+        "needs_retrieval": true,
+        "retrieval_target": true,
+        "needs_calculation": true,
+        "needs_verification": true
+      },
+      "expected": {
+        "question_types": [
+          "other"
+        ],
+        "needs_retrieval": false,
+        "retrieval_targets": [
+          "none"
+        ],
+        "needs_calculation": false,
+        "needs_verification": false
+      },
+      "actual": {
+        "question_type": "other",
+        "knowledge_points": [],
+        "needs_retrieval": false,
+        "retrieval_target": "none",
+        "needs_calculation": false,
+        "needs_verification": false,
+        "answer_style": "concise",
+        "confidence": 1.0,
+        "reason": "用户问候并询问能力，非数学问题，归类为other。"
+      },
+      "error": null
+    }
+  ]
+}
