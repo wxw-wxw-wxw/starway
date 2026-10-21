@@ -1,0 +1,3 @@
+[submodule "starway-agent"]
+	path = starway-agent
+	url = https://github.com/wxw-wxw-wxw/starway-agent.git

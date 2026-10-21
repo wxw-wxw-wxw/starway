@@ -1,0 +1,3 @@
+.local/
+.local-init-*/
+__pycache__/

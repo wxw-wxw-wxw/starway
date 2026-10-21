@@ -1,0 +1,1090 @@
+{
+  "protocol_version": "1.5",
+  "note": "任务 14 同源跨语言向量：合法与非法语义各端都调用正式编码/严格解码/请求级验证。JSON 对象键序不作为业务失败依据。",
+  "requests": [
+    {
+      "name": "legacy_main",
+      "valid": true,
+      "payload": {
+        "contract_version": "1.5",
+        "request_id": "xlang-legacy-1",
+        "run_id": "11111111-1111-4111-8111-111111111111",
+        "mode": "main",
+        "user": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "role": "student"
+        },
+        "conversation": {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "subject": "physics",
+          "education_stage": "high"
+        },
+        "message": {
+          "id": "44444444-4444-4444-8444-444444444444",
+          "sequence_number": 1,
+          "content": "请解释动量守恒定律。"
+        },
+        "context_policy": {
+          "before_sequence": 1,
+          "history_turn_limit": 10,
+          "memory_enabled": false
+        },
+        "anchor_message_id": null,
+        "locale": "zh-CN",
+        "deadline_at": "2099-09-10T12:00:00+08:00"
+      }
+    },
+    {
+      "name": "dual_path_main_auto",
+      "valid": true,
+      "payload": {
+        "contract_version": "1.5",
+        "request_id": "xlang-dual-1",
+        "run_id": "11111111-1111-4111-8111-111111111111",
+        "mode": "main",
+        "execution_selection": "dual_path",
+        "answer_mode": "deep",
+        "user": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "role": "student"
+        },
+        "conversation": {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "subject": "physics",
+          "education_stage": "high"
+        },
+        "message": {
+          "id": "44444444-4444-4444-8444-444444444444",
+          "sequence_number": 1,
+          "content": "请推导匀加速直线运动的位移公式。"
+        },
+        "context_policy": {
+          "before_sequence": 1,
+          "history_turn_limit": 10,
+          "memory_enabled": false
+        },
+        "anchor_message_id": null,
+        "locale": "zh-CN",
+        "deadline_at": "2099-09-10T12:00:00+08:00"
+      }
+    },
+    {
+      "name": "dual_path_with_continuation",
+      "valid": true,
+      "payload": {
+        "contract_version": "1.5",
+        "request_id": "xlang-dual-cont-1",
+        "run_id": "11111111-1111-4111-8111-111111111111",
+        "mode": "main",
+        "execution_selection": "dual_path",
+        "user": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "role": "student"
+        },
+        "conversation": {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "subject": "physics",
+          "education_stage": "high"
+        },
+        "message": {
+          "id": "44444444-4444-4444-8444-444444444444",
+          "sequence_number": 2,
+          "content": "单位是米。"
+        },
+        "context_policy": {
+          "before_sequence": 2,
+          "history_turn_limit": 10,
+          "memory_enabled": false
+        },
+        "continuation_context": {
+          "source_run_id": "88888888-8888-4888-8888-888888888888",
+          "source_message_id": "44444444-4444-4444-8444-444444444444",
+          "source_question_content": "这段位移是多少？",
+          "clarification_question": "请补充单位。",
+          "answer_content": "单位是米。",
+          "required_message_ids": []
+        },
+        "anchor_message_id": null,
+        "locale": "zh-CN",
+        "deadline_at": "2099-09-10T12:00:00+08:00"
+      }
+    },
+    {
+      "name": "side_keeps_legacy",
+      "valid": true,
+      "payload": {
+        "contract_version": "1.5",
+        "request_id": "xlang-side-1",
+        "run_id": "11111111-1111-4111-8111-111111111111",
+        "mode": "side",
+        "side_thread_id": "66666666-6666-4666-8666-666666666666",
+        "anchor_message_id": "44444444-4444-4444-8444-444444444444",
+        "user": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "role": "student"
+        },
+        "conversation": {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "subject": "physics",
+          "education_stage": "high"
+        },
+        "message": {
+          "id": "55555555-5555-4555-8555-555555555555",
+          "sequence_number": 3,
+          "content": "为什么？"
+        },
+        "context_policy": {
+          "before_sequence": 3,
+          "history_turn_limit": 3,
+          "memory_enabled": false
+        },
+        "locale": "zh-CN",
+        "deadline_at": "2099-09-10T12:00:00+08:00"
+      }
+    },
+    {
+      "name": "rejects_old_version",
+      "valid": false,
+      "payload": {
+        "contract_version": "1.4",
+        "request_id": "xlang-old-1",
+        "run_id": "11111111-1111-4111-8111-111111111111",
+        "mode": "main",
+        "user": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "role": "student"
+        },
+        "conversation": {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "subject": "physics",
+          "education_stage": "high"
+        },
+        "message": {
+          "id": "44444444-4444-4444-8444-444444444444",
+          "sequence_number": 1,
+          "content": "问题"
+        },
+        "context_policy": {
+          "before_sequence": 1,
+          "history_turn_limit": 10,
+          "memory_enabled": false
+        },
+        "anchor_message_id": null,
+        "locale": "zh-CN",
+        "deadline_at": "2099-09-10T12:00:00+08:00"
+      }
+    },
+    {
+      "name": "rejects_dual_path_on_side",
+      "valid": false,
+      "payload": {
+        "contract_version": "1.5",
+        "request_id": "xlang-bad-1",
+        "run_id": "11111111-1111-4111-8111-111111111111",
+        "mode": "side",
+        "execution_selection": "dual_path",
+        "side_thread_id": "66666666-6666-4666-8666-666666666666",
+        "anchor_message_id": "44444444-4444-4444-8444-444444444444",
+        "user": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "role": "student"
+        },
+        "conversation": {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "subject": "physics",
+          "education_stage": "high"
+        },
+        "message": {
+          "id": "55555555-5555-4555-8555-555555555555",
+          "sequence_number": 3,
+          "content": "为什么？"
+        },
+        "context_policy": {
+          "before_sequence": 3,
+          "history_turn_limit": 3,
+          "memory_enabled": false
+        },
+        "locale": "zh-CN",
+        "deadline_at": "2099-09-10T12:00:00+08:00"
+      }
+    },
+    {
+      "name": "rejects_unknown_field",
+      "valid": false,
+      "payload": {
+        "contract_version": "1.5",
+        "request_id": "xlang-bad-2",
+        "run_id": "11111111-1111-4111-8111-111111111111",
+        "mode": "main",
+        "unexpected": true,
+        "user": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "role": "student"
+        },
+        "conversation": {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "subject": "physics",
+          "education_stage": "high"
+        },
+        "message": {
+          "id": "44444444-4444-4444-8444-444444444444",
+          "sequence_number": 1,
+          "content": "问题"
+        },
+        "context_policy": {
+          "before_sequence": 1,
+          "history_turn_limit": 10,
+          "memory_enabled": false
+        },
+        "anchor_message_id": null,
+        "locale": "zh-CN",
+        "deadline_at": "2099-09-10T12:00:00+08:00"
+      }
+    },
+    {
+      "name": "rejects_continuation_answer_mismatch",
+      "valid": false,
+      "payload": {
+        "contract_version": "1.5",
+        "request_id": "xlang-bad-3",
+        "run_id": "11111111-1111-4111-8111-111111111111",
+        "mode": "main",
+        "execution_selection": "dual_path",
+        "user": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "role": "student"
+        },
+        "conversation": {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "subject": "physics",
+          "education_stage": "high"
+        },
+        "message": {
+          "id": "44444444-4444-4444-8444-444444444444",
+          "sequence_number": 2,
+          "content": "别的内容"
+        },
+        "context_policy": {
+          "before_sequence": 2,
+          "history_turn_limit": 10,
+          "memory_enabled": false
+        },
+        "continuation_context": {
+          "source_run_id": "88888888-8888-4888-8888-888888888888",
+          "source_message_id": "44444444-4444-4444-8444-444444444444",
+          "source_question_content": "这段位移是多少？",
+          "clarification_question": "请补充单位。",
+          "answer_content": "单位是米。",
+          "required_message_ids": []
+        },
+        "anchor_message_id": null,
+        "locale": "zh-CN",
+        "deadline_at": "2099-09-10T12:00:00+08:00"
+      }
+    },
+    {
+      "name": "review_generate_basic",
+      "valid": true,
+      "payload": {
+        "contract_version": "1.5",
+        "request_id": "xlang-review_generate-x",
+        "run_id": "11111111-1111-4111-8111-111111111111",
+        "mode": "review_generate",
+        "user": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "role": "student"
+        },
+        "conversation": {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "subject": "physics",
+          "education_stage": "high"
+        },
+        "locale": "zh-CN",
+        "deadline_at": "2099-09-10T12:00:00+08:00",
+        "review_session_id": "77777777-7777-4777-8777-777777777777",
+        "review_item_id": "88888888-8888-4888-8888-888888888888",
+        "side_thread_id": null,
+        "anchor_message_id": null
+      }
+    },
+    {
+      "name": "review_evaluate_basic",
+      "valid": true,
+      "payload": {
+        "contract_version": "1.5",
+        "request_id": "xlang-review_evaluate-x",
+        "run_id": "11111111-1111-4111-8111-111111111111",
+        "mode": "review_evaluate",
+        "user": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "role": "student"
+        },
+        "conversation": {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "subject": "physics",
+          "education_stage": "high"
+        },
+        "locale": "zh-CN",
+        "deadline_at": "2099-09-10T12:00:00+08:00",
+        "review_session_id": "77777777-7777-4777-8777-777777777777",
+        "review_item_id": "88888888-8888-4888-8888-888888888888",
+        "side_thread_id": null,
+        "anchor_message_id": null
+      }
+    },
+    {
+      "name": "image_main_sufficient",
+      "valid": true,
+      "payload": {
+        "contract_version": "1.5",
+        "request_id": "xlang-main-x",
+        "run_id": "11111111-1111-4111-8111-111111111111",
+        "mode": "main",
+        "user": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "role": "student"
+        },
+        "conversation": {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "subject": "physics",
+          "education_stage": "high"
+        },
+        "locale": "zh-CN",
+        "deadline_at": "2099-09-10T12:00:00+08:00",
+        "execution_selection": "dual_path",
+        "answer_mode": "concise",
+        "message": {
+          "id": "44444444-4444-4444-8444-444444444444",
+          "sequence_number": 1,
+          "content": "请解释这张图里的物理问题。"
+        },
+        "context_policy": {
+          "before_sequence": 1,
+          "history_turn_limit": 10,
+          "memory_enabled": false
+        },
+        "anchor_message_id": null,
+        "images": [
+          {
+            "id": "5a5a5a5a-5a5a-4a5a-8a5a-5a5a5a5a5a5a",
+            "ordinal": 1,
+            "mime_type": "image/png",
+            "size_bytes": 2048,
+            "width": 128,
+            "height": 128,
+            "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "fetch_url": "https://objects.test/vision/one.png",
+            "expires_at": "2099-09-10T12:00:00+08:00"
+          }
+        ]
+      }
+    },
+    {
+      "name": "boundary_chars_main",
+      "valid": true,
+      "payload": {
+        "contract_version": "1.5",
+        "request_id": "xlang-main-x",
+        "run_id": "11111111-1111-4111-8111-111111111111",
+        "mode": "main",
+        "user": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "role": "student"
+        },
+        "conversation": {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "subject": "physics",
+          "education_stage": "high"
+        },
+        "locale": "zh-CN",
+        "deadline_at": "2099-09-10T12:00:00+08:00",
+        "execution_selection": "dual_path",
+        "answer_mode": "concise",
+        "message": {
+          "id": "44444444-4444-4444-8444-444444444444",
+          "sequence_number": 1,
+          "content": "解释 a<b 且 a&b 与 emoji 😀 的关系。"
+        },
+        "context_policy": {
+          "before_sequence": 1,
+          "history_turn_limit": 10,
+          "memory_enabled": false
+        },
+        "anchor_message_id": null
+      }
+    },
+    {
+      "name": "dual_path_main_concise",
+      "valid": true,
+      "payload": {
+        "contract_version": "1.5",
+        "request_id": "xlang-dual-concise-1",
+        "run_id": "11111111-1111-4111-8111-111111111111",
+        "mode": "main",
+        "execution_selection": "dual_path",
+        "answer_mode": "concise",
+        "user": {
+          "id": "22222222-2222-4222-8222-222222222222",
+          "role": "student"
+        },
+        "conversation": {
+          "id": "33333333-3333-4333-8333-333333333333",
+          "subject": "physics",
+          "education_stage": "high"
+        },
+        "message": {
+          "id": "44444444-4444-4444-8444-444444444444",
+          "sequence_number": 1,
+          "content": "请推导匀加速直线运动的位移公式。"
+        },
+        "context_policy": {
+          "before_sequence": 1,
+          "history_turn_limit": 10,
+          "memory_enabled": false
+        },
+        "anchor_message_id": null,
+        "locale": "zh-CN",
+        "deadline_at": "2099-09-10T12:00:00+08:00"
+      }
+    }
+  ],
+  "streams": [
+    {
+      "name": "legacy_main_answer_stream",
+      "request": "legacy_main",
+      "valid": true,
+      "expect": {
+        "kind": "legacy_delta"
+      },
+      "events": [
+        {
+          "type": "progress",
+          "stage": "planning"
+        },
+        {
+          "type": "delta",
+          "content": "答案是 2。"
+        },
+        {
+          "type": "completed"
+        }
+      ]
+    },
+    {
+      "name": "dual_path_answer_stream",
+      "request": "dual_path_main_auto",
+      "valid": true,
+      "expect": {
+        "result_kind": "answer",
+        "body": "答案是 2。",
+        "execution_path": "agent"
+      },
+      "events": [
+        {
+          "type": "progress",
+          "stage": "planning"
+        },
+        {
+          "type": "step",
+          "step": {
+            "sequence": 1,
+            "role": "solver",
+            "stage": "generating_candidate",
+            "status": "succeeded"
+          }
+        },
+        {
+          "type": "step",
+          "step": {
+            "sequence": 2,
+            "role": "checker",
+            "stage": "checking",
+            "status": "succeeded",
+            "evidence_refs": [
+              "check.evidence:1"
+            ]
+          }
+        },
+        {
+          "type": "completed",
+          "output": {
+            "run_id": "11111111-1111-4111-8111-111111111111",
+            "result_kind": "answer",
+            "answer_mode": "deep",
+            "execution_path": "agent",
+            "upgraded_from_simple": false,
+            "candidate_generation": 1,
+            "candidate_id": "44444444-4444-4444-8444-444444444444",
+            "check_strength": "semantic",
+            "termination_reason": "answer_released",
+            "body": "答案是 2。",
+            "protocol_version": "1.5"
+          }
+        }
+      ]
+    },
+    {
+      "name": "dual_path_clarification_stream",
+      "request": "dual_path_main_concise",
+      "valid": true,
+      "expect": {
+        "result_kind": "clarification",
+        "body": "请补充单位。"
+      },
+      "events": [
+        {
+          "type": "progress",
+          "stage": "planning"
+        },
+        {
+          "type": "step",
+          "step": {
+            "sequence": 1,
+            "role": "classifier",
+            "stage": "classifying",
+            "status": "succeeded"
+          }
+        },
+        {
+          "type": "completed",
+          "output": {
+            "run_id": "11111111-1111-4111-8111-111111111111",
+            "result_kind": "clarification",
+            "answer_mode": "concise",
+            "execution_path": "simple_workflow",
+            "upgraded_from_simple": false,
+            "termination_reason": "clarification_released",
+            "body": "请补充单位。",
+            "missing_information": [
+              "单位"
+            ],
+            "protocol_version": "1.5"
+          }
+        }
+      ]
+    },
+    {
+      "name": "dual_path_rejects_delta",
+      "request": "dual_path_main_auto",
+      "valid": false,
+      "events": [
+        {
+          "type": "delta",
+          "content": "未核查候选"
+        },
+        {
+          "type": "completed",
+          "output": {
+            "run_id": "11111111-1111-4111-8111-111111111111",
+            "result_kind": "answer",
+            "answer_mode": "deep",
+            "execution_path": "agent",
+            "upgraded_from_simple": false,
+            "candidate_generation": 1,
+            "candidate_id": "44444444-4444-4444-8444-444444444444",
+            "check_strength": "semantic",
+            "termination_reason": "answer_released",
+            "body": "答案是 2。",
+            "protocol_version": "1.5"
+          }
+        }
+      ]
+    },
+    {
+      "name": "dual_path_rejects_missing_main_result",
+      "request": "dual_path_main_auto",
+      "valid": false,
+      "events": [
+        {
+          "type": "step",
+          "step": {
+            "sequence": 1,
+            "role": "solver",
+            "stage": "generating_candidate",
+            "status": "succeeded"
+          }
+        },
+        {
+          "type": "completed"
+        }
+      ]
+    },
+    {
+      "name": "dual_path_rejects_out_of_order_steps",
+      "request": "dual_path_main_auto",
+      "valid": false,
+      "events": [
+        {
+          "type": "step",
+          "step": {
+            "sequence": 2,
+            "role": "solver",
+            "stage": "generating_candidate",
+            "status": "succeeded"
+          }
+        },
+        {
+          "type": "step",
+          "step": {
+            "sequence": 1,
+            "role": "checker",
+            "stage": "checking",
+            "status": "succeeded"
+          }
+        },
+        {
+          "type": "completed",
+          "output": {
+            "run_id": "11111111-1111-4111-8111-111111111111",
+            "result_kind": "answer",
+            "answer_mode": "deep",
+            "execution_path": "agent",
+            "upgraded_from_simple": false,
+            "candidate_generation": 1,
+            "candidate_id": "44444444-4444-4444-8444-444444444444",
+            "check_strength": "semantic",
+            "termination_reason": "answer_released",
+            "body": "答案是 2。",
+            "protocol_version": "1.5"
+          }
+        }
+      ]
+    },
+    {
+      "name": "legacy_rejects_main_result",
+      "request": "legacy_main",
+      "valid": false,
+      "events": [
+        {
+          "type": "delta",
+          "content": "片段"
+        },
+        {
+          "type": "completed",
+          "output": {
+            "run_id": "11111111-1111-4111-8111-111111111111",
+            "result_kind": "answer",
+            "answer_mode": "auto",
+            "execution_path": "agent",
+            "upgraded_from_simple": false,
+            "candidate_generation": 1,
+            "candidate_id": "44444444-4444-4444-8444-444444444444",
+            "check_strength": "semantic",
+            "termination_reason": "answer_released",
+            "body": "答案是 2。",
+            "protocol_version": "1.5"
+          }
+        }
+      ]
+    },
+    {
+      "name": "side_legacy_stream",
+      "request": "side_keeps_legacy",
+      "valid": true,
+      "expect": {
+        "kind": "legacy_delta"
+      },
+      "events": [
+        {
+          "type": "progress",
+          "stage": "planning"
+        },
+        {
+          "type": "delta",
+          "content": "旁路答案。"
+        },
+        {
+          "type": "completed"
+        }
+      ]
+    },
+    {
+      "name": "review_generate_stream",
+      "request": "review_generate_basic",
+      "valid": true,
+      "expect": {
+        "review_kind": "review_generation"
+      },
+      "events": [
+        {
+          "type": "delta",
+          "content": "题目题面"
+        },
+        {
+          "type": "completed",
+          "output": {
+            "question": "求 2x + 3 = 7 的解。",
+            "standard_answer": "x = 2",
+            "grading_rules": {
+              "steps": []
+            },
+            "difficulty": "medium"
+          }
+        }
+      ]
+    },
+    {
+      "name": "review_evaluate_stream",
+      "request": "review_evaluate_basic",
+      "valid": true,
+      "expect": {
+        "review_kind": "review_evaluation"
+      },
+      "events": [
+        {
+          "type": "delta",
+          "content": "公开反馈"
+        },
+        {
+          "type": "completed",
+          "output": {
+            "result": "passed",
+            "confidence": 0.9,
+            "feedback": "解答完整。",
+            "reason": "步骤正确。"
+          }
+        }
+      ]
+    },
+    {
+      "name": "image_sufficient_stream",
+      "request": "image_main_sufficient",
+      "valid": true,
+      "expect": {
+        "result_kind": "answer",
+        "body": "图片答案是 2。"
+      },
+      "events": [
+        {
+          "type": "progress",
+          "stage": "analyzing_images"
+        },
+        {
+          "type": "vision_analysis",
+          "analysis": {
+            "schema_version": "1",
+            "status": "sufficient",
+            "combined_problem_text": "题目文本",
+            "images": [
+              {
+                "id": "5a5a5a5a-5a5a-4a5a-8a5a-5a5a5a5a5a5a",
+                "ordinal": 1,
+                "transcribed_text": "题目文本",
+                "observations": [],
+                "quality_issues": []
+              }
+            ],
+            "cross_image_notes": [],
+            "uncertainties": []
+          },
+          "model_name": "vision-model.1",
+          "prompt_version": "vision-prompt.1",
+          "persistence_schema_version": "vision-analysis-v1",
+          "repaired": false
+        },
+        {
+          "type": "step",
+          "step": {
+            "sequence": 1,
+            "role": "simple_generator",
+            "stage": "generating_candidate",
+            "status": "succeeded"
+          }
+        },
+        {
+          "type": "completed",
+          "output": {
+            "run_id": "11111111-1111-4111-8111-111111111111",
+            "result_kind": "answer",
+            "answer_mode": "concise",
+            "execution_path": "simple_workflow",
+            "upgraded_from_simple": false,
+            "check_strength": "structure",
+            "termination_reason": "answer_released",
+            "body": "图片答案是 2。",
+            "protocol_version": "1.5"
+          }
+        }
+      ]
+    },
+    {
+      "name": "image_needs_clarification_stream",
+      "request": "image_main_sufficient",
+      "valid": true,
+      "expect": {
+        "early_finish": "true"
+      },
+      "events": [
+        {
+          "type": "progress",
+          "stage": "analyzing_images"
+        },
+        {
+          "type": "vision_analysis",
+          "analysis": {
+            "schema_version": "1",
+            "status": "needs_clarification",
+            "combined_problem_text": "题目文本",
+            "images": [
+              {
+                "id": "5a5a5a5a-5a5a-4a5a-8a5a-5a5a5a5a5a5a",
+                "ordinal": 1,
+                "transcribed_text": "题目文本",
+                "observations": [],
+                "quality_issues": []
+              }
+            ],
+            "cross_image_notes": [],
+            "uncertainties": [
+              {
+                "description": "单位不明",
+                "image_ids": [
+                  "5a5a5a5a-5a5a-4a5a-8a5a-5a5a5a5a5a5a"
+                ]
+              }
+            ],
+            "clarification_question": "请补充单位。"
+          },
+          "model_name": "vision-model.1",
+          "prompt_version": "vision-prompt.1",
+          "persistence_schema_version": "vision-analysis-v1",
+          "repaired": false
+        },
+        {
+          "type": "completed"
+        }
+      ]
+    },
+    {
+      "name": "image_needs_reupload_stream",
+      "request": "image_main_sufficient",
+      "valid": true,
+      "expect": {
+        "early_finish": "true"
+      },
+      "events": [
+        {
+          "type": "progress",
+          "stage": "analyzing_images"
+        },
+        {
+          "type": "vision_analysis",
+          "analysis": {
+            "schema_version": "1",
+            "status": "needs_reupload",
+            "images": [
+              {
+                "id": "5a5a5a5a-5a5a-4a5a-8a5a-5a5a5a5a5a5a",
+                "ordinal": 1,
+                "transcribed_text": "",
+                "observations": [],
+                "quality_issues": []
+              }
+            ],
+            "cross_image_notes": [],
+            "uncertainties": [
+              {
+                "description": "看不清",
+                "image_ids": [
+                  "5a5a5a5a-5a5a-4a5a-8a5a-5a5a5a5a5a5a"
+                ]
+              }
+            ],
+            "reupload_reason": "图片模糊"
+          },
+          "model_name": "vision-model.1",
+          "prompt_version": "vision-prompt.1",
+          "persistence_schema_version": "vision-analysis-v1",
+          "repaired": false
+        },
+        {
+          "type": "completed"
+        }
+      ]
+    },
+    {
+      "name": "boundary_chars_stream",
+      "request": "boundary_chars_main",
+      "valid": true,
+      "expect": {
+        "result_kind": "answer",
+        "body": "答案含 <、>、& 与中文，长度按字节算。"
+      },
+      "events": [
+        {
+          "type": "step",
+          "step": {
+            "sequence": 1,
+            "role": "simple_generator",
+            "stage": "generating_candidate",
+            "status": "succeeded"
+          }
+        },
+        {
+          "type": "completed",
+          "output": {
+            "run_id": "11111111-1111-4111-8111-111111111111",
+            "result_kind": "answer",
+            "answer_mode": "concise",
+            "execution_path": "simple_workflow",
+            "upgraded_from_simple": false,
+            "check_strength": "structure",
+            "termination_reason": "answer_released",
+            "body": "答案含 <、>、& 与中文，长度按字节算。",
+            "protocol_version": "1.5"
+          }
+        }
+      ]
+    },
+    {
+      "name": "image_step_before_vision",
+      "request": "image_main_sufficient",
+      "valid": false,
+      "events": [
+        {
+          "type": "progress",
+          "stage": "analyzing_images"
+        },
+        {
+          "type": "step",
+          "step": {
+            "sequence": 1,
+            "role": "solver",
+            "stage": "generating_candidate",
+            "status": "succeeded"
+          }
+        },
+        {
+          "type": "completed"
+        }
+      ]
+    },
+    {
+      "name": "dual_path_main_result_after_settled_vision",
+      "request": "image_main_sufficient",
+      "valid": false,
+      "events": [
+        {
+          "type": "progress",
+          "stage": "analyzing_images"
+        },
+        {
+          "type": "vision_analysis",
+          "analysis": {
+            "schema_version": "1",
+            "status": "needs_clarification",
+            "combined_problem_text": "题目文本",
+            "images": [
+              {
+                "id": "5a5a5a5a-5a5a-4a5a-8a5a-5a5a5a5a5a5a",
+                "ordinal": 1,
+                "transcribed_text": "题目文本",
+                "observations": [],
+                "quality_issues": []
+              }
+            ],
+            "cross_image_notes": [],
+            "uncertainties": [
+              {
+                "description": "单位不明",
+                "image_ids": [
+                  "5a5a5a5a-5a5a-4a5a-8a5a-5a5a5a5a5a5a"
+                ]
+              }
+            ],
+            "clarification_question": "请补充单位。"
+          },
+          "model_name": "vision-model.1",
+          "prompt_version": "vision-prompt.1",
+          "persistence_schema_version": "vision-analysis-v1",
+          "repaired": false
+        },
+        {
+          "type": "completed",
+          "output": {
+            "run_id": "11111111-1111-4111-8111-111111111111",
+            "result_kind": "answer",
+            "answer_mode": "concise",
+            "execution_path": "simple_workflow",
+            "upgraded_from_simple": false,
+            "check_strength": "structure",
+            "termination_reason": "answer_released",
+            "body": "非充分之后不得放行。",
+            "protocol_version": "1.5"
+          }
+        }
+      ]
+    },
+    {
+      "name": "dual_path_duplicate_release",
+      "request": "dual_path_main_auto",
+      "valid": false,
+      "events": [
+        {
+          "type": "completed",
+          "output": {
+            "run_id": "11111111-1111-4111-8111-111111111111",
+            "result_kind": "answer",
+            "answer_mode": "deep",
+            "execution_path": "agent",
+            "upgraded_from_simple": false,
+            "candidate_generation": 1,
+            "candidate_id": "44444444-4444-4444-8444-444444444444",
+            "check_strength": "semantic",
+            "termination_reason": "answer_released",
+            "body": "第一次释放。",
+            "protocol_version": "1.5"
+          }
+        },
+        {
+          "type": "completed",
+          "output": {
+            "run_id": "11111111-1111-4111-8111-111111111111",
+            "result_kind": "answer",
+            "answer_mode": "deep",
+            "execution_path": "agent",
+            "upgraded_from_simple": false,
+            "candidate_generation": 1,
+            "candidate_id": "44444444-4444-4444-8444-444444444444",
+            "check_strength": "semantic",
+            "termination_reason": "answer_released",
+            "body": "第二次释放。",
+            "protocol_version": "1.5"
+          }
+        }
+      ]
+    },
+    {
+      "name": "dual_path_step_after_terminal",
+      "request": "dual_path_main_auto",
+      "valid": false,
+      "events": [
+        {
+          "type": "completed",
+          "output": {
+            "run_id": "11111111-1111-4111-8111-111111111111",
+            "result_kind": "answer",
+            "answer_mode": "deep",
+            "execution_path": "agent",
+            "upgraded_from_simple": false,
+            "candidate_generation": 1,
+            "candidate_id": "44444444-4444-4444-8444-444444444444",
+            "check_strength": "semantic",
+            "termination_reason": "answer_released",
+            "body": "释放。",
+            "protocol_version": "1.5"
+          }
+        },
+        {
+          "type": "step",
+          "step": {
+            "sequence": 1,
+            "role": "solver",
+            "stage": "calculating",
+            "status": "succeeded"
+          }
+        }
+      ]
+    }
+  ]
+}

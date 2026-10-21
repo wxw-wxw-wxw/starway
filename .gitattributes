@@ -1,0 +1,5 @@
+# Keep the frozen migration byte-identical to its committed LF version.
+starway-backend/migrations/20260926000000_create_ai_images.sql text eol=lf
+compose.yaml text eol=lf
+.dockerignore text eol=lf
+deploy/** text eol=lf

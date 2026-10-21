@@ -1,0 +1,38 @@
+# Python
+starway-agent/.venv/
+starway-agent/__pycache__/
+*.pyc
+
+# Go
+starway-backend/bin/
+starway-backend/*.exe
+
+# Environment files
+.env
+*.env
+.env.*
+
+# Safe environment templates
+!.env.example
+!.env.*.example
+
+# Codex temporary review directories
+.claude/
+.tmp_starway_*/
+.tmp-dual-path-review-*/
+.codex/
+
+# Local archives are not release source.
+*.zip
+*.rar
+
+# IDE
+.vscode/
+.idea/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log

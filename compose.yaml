@@ -1,0 +1,165 @@
+name: starway-local
+
+x-logging: &logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # Owns the network namespace, not the other containers' files or credentials.
+  # Fixed loopback ports preserve Runtime's existing SSRF/internal-API policy.
+  web:
+    build:
+      context: .
+      dockerfile: deploy/web.Dockerfile
+    ports:
+      - "127.0.0.1:8088:8088"
+      - "127.0.0.1:19000:19000"
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: [CMD, wget, -q, -O, /dev/null, http://127.0.0.1:8088/deployment-live]
+      interval: 10s
+      timeout: 3s
+      retries: 5
+
+  postgres:
+    image: pgvector/pgvector:0.8.7-pg17
+    env_file:
+      - path: ./deploy/.local/postgres.env
+        format: raw
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./deploy/postgres-init.sh:/docker-entrypoint-initdb.d/10-starway.sh:ro
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: [CMD-SHELL, 'pg_isready -U postgres -d starway']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  redis:
+    image: redis:7.4.11-alpine
+    command: [redis-server, --aclfile, /run/starway/users.acl, --appendonly, "yes"]
+    env_file:
+      - path: ./deploy/.local/redis.env
+        format: raw
+    volumes:
+      - redis-data:/data
+      - ./deploy/.local/users.acl:/run/starway/users.acl:ro
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: [CMD-SHELL, 'REDISCLI_AUTH="$$REDIS_PASSWORD" redis-cli --user starway_app ping | grep -qx PONG']
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  minio:
+    build:
+      context: .
+      dockerfile: deploy/storage.Dockerfile
+    network_mode: service:web
+    depends_on:
+      web:
+        condition: service_started
+    env_file:
+      - path: ./deploy/.local/minio.env
+        format: raw
+    command: [minio, server, /data, --address, ":19000", --console-address, "127.0.0.1:19001"]
+    volumes:
+      - object-data:/data
+    restart: unless-stopped
+    logging: *logging
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --max-time, "3", http://127.0.0.1:19000/minio/health/ready]
+      interval: 5s
+      timeout: 4s
+      retries: 30
+
+  storage-init:
+    build:
+      context: .
+      dockerfile: deploy/storage.Dockerfile
+    network_mode: service:web
+    depends_on:
+      minio:
+        condition: service_healthy
+    env_file:
+      - path: ./deploy/.local/storage-init.env
+        format: raw
+    entrypoint: [sh, /opt/starway/storage-init.sh]
+    restart: "no"
+    logging: *logging
+
+  migrate:
+    build:
+      context: .
+      dockerfile: deploy/backend.Dockerfile
+    env_file:
+      - path: ./deploy/.local/migrate.env
+        format: raw
+    depends_on:
+      postgres:
+        condition: service_healthy
+    entrypoint: [sh, /opt/starway/migrate.sh]
+    restart: "no"
+    logging: *logging
+
+  backend:
+    build:
+      context: .
+      dockerfile: deploy/backend.Dockerfile
+    network_mode: service:web
+    env_file:
+      - path: ./deploy/.local/backend.env
+        format: raw
+    depends_on:
+      web:
+        condition: service_started
+      migrate:
+        condition: service_completed_successfully
+      storage-init:
+        condition: service_completed_successfully
+      redis:
+        condition: service_healthy
+    restart: unless-stopped
+    stop_grace_period: 20s
+    logging: *logging
+    # This must NOT wait for Runtime: Runtime starts after this process starts.
+    healthcheck:
+      test: [CMD, curl, --fail, --silent, --max-time, "3", http://127.0.0.1:8080/live]
+      interval: 10s
+      timeout: 4s
+      retries: 20
+
+  runtime:
+    build:
+      context: .
+      dockerfile: deploy/runtime.Dockerfile
+    network_mode: service:web
+    env_file:
+      - path: ./deploy/.local/runtime.env
+        format: raw
+    depends_on:
+      backend:
+        condition: service_started
+    restart: unless-stopped
+    stop_grace_period: 20s
+    logging: *logging
+    volumes:
+      - runtime-logs:/app/logs
+    healthcheck:
+      test: [CMD, python, /opt/starway/runtime-health.py]
+      interval: 10s
+      timeout: 5s
+      start_period: 60s
+      retries: 20
+
+volumes:
+  postgres-data:
+  redis-data:
+  object-data:
+  runtime-logs:
