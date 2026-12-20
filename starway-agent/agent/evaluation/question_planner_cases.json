@@ -1,0 +1,276 @@
+[
+  {
+    "id": "concept_derivative",
+    "question": "什么是导数？请结合教材定义解释。",
+    "expected": {
+      "question_types": [
+        "concept"
+      ],
+      "needs_retrieval": true,
+      "retrieval_targets": [
+        "concept",
+        "general"
+      ],
+      "needs_calculation": false,
+      "needs_verification": true
+    }
+  },
+  {
+    "id": "simple_arithmetic",
+    "question": "只告诉我结果，不需要教材解释：计算 123 × 456。",
+    "expected": {
+      "question_types": [
+        "calculation"
+      ],
+      "needs_retrieval": false,
+      "retrieval_targets": [
+        "none"
+      ],
+      "needs_calculation": true,
+      "needs_verification": true
+    }
+  },
+  {
+    "id": "calculation_with_example",
+    "question": "参考教材或教辅中的配方法例题，求 x²+2x+1 的最小值，并分步骤讲解。",
+    "expected": {
+      "question_types": [
+        "calculation"
+      ],
+      "needs_retrieval": true,
+      "retrieval_targets": [
+        "worked_example",
+        "solution_method",
+        "general"
+      ],
+      "needs_calculation": true,
+      "needs_verification": true
+    }
+  },
+  {
+    "id": "proof_theorem",
+    "question": "请根据教材中的定理，证明拉格朗日中值定理。",
+    "expected": {
+      "question_types": [
+        "proof"
+      ],
+      "needs_retrieval": true,
+      "retrieval_targets": [
+        "theorem",
+        "solution_method",
+        "general"
+      ],
+      "needs_calculation": false,
+      "needs_verification": true
+    }
+  },
+  {
+    "id": "practice_generation",
+    "question": "根据教材中一元函数求导这一节，给我出五道由易到难的练习题，并附答案。",
+    "expected": {
+      "question_types": [
+        "practice"
+      ],
+      "needs_retrieval": true,
+      "retrieval_targets": [
+        "exercise",
+        "worked_example",
+        "general"
+      ],
+      "needs_calculation": true,
+      "needs_verification": true
+    }
+  },
+  {
+    "id": "error_analysis",
+    "question": "函数 x³ 的导数我算成了 3x，你帮我分析错在哪里，并参考求导规则讲解。",
+    "expected": {
+      "question_types": [
+        "error_analysis"
+      ],
+      "needs_retrieval": true,
+      "retrieval_targets": [
+        "formula",
+        "solution_method",
+        "general"
+      ],
+      "needs_calculation": true,
+      "needs_verification": true
+    }
+  },
+  {
+    "id": "direct_derivative",
+    "question": "只给出计算过程和结果，不查教材：求 f(x)=x³+2x 的导数。",
+    "expected": {
+      "question_types": [
+        "calculation"
+      ],
+      "needs_retrieval": false,
+      "retrieval_targets": [
+        "none"
+      ],
+      "needs_calculation": true,
+      "needs_verification": true
+    }
+  },
+  {
+    "id": "concept_with_example",
+    "question": "按照教材定义解释函数极限，并找一个相关例题帮助我理解。",
+    "expected": {
+      "question_types": [
+        "concept"
+      ],
+      "needs_retrieval": true,
+      "retrieval_targets": [
+        "concept",
+        "worked_example",
+        "general"
+      ],
+      "needs_calculation": false,
+      "needs_verification": true
+    }
+  },
+   {
+    "id": "casual_chat",
+    "question": "你好，你能做什么？",
+    "expected": {
+      "question_types": [
+        "other"
+      ],
+      "needs_retrieval": false,
+      "retrieval_targets": [
+        "none"
+      ],
+      "needs_calculation": false,
+      "needs_verification": false
+    }
+  },
+  {
+    "id": "solve_existing_exercise",
+    "question": "这是一道教材练习题：求方程 x²-5x+6=0 的解，请帮我完成。",
+    "expected": {
+      "question_types": [
+        "calculation"
+      ],
+      "needs_retrieval": false,
+      "retrieval_targets": [
+       "none"
+      ],
+      "needs_calculation": true,
+      "needs_verification": true
+    }
+  },
+  {
+    "id": "generate_new_exercises",
+    "question": "给我生成三道一元二次方程练习题，并附答案。",
+    "expected": {
+      "question_types": [
+        "practice"
+      ],
+      "needs_retrieval": false,
+      "retrieval_targets": [
+        "none"
+      ],
+      "needs_calculation": true,
+      "needs_verification": true
+    }
+  },
+  {
+    "id": "retrieve_example_without_solving",
+    "question": "从教材中找一个说明连续函数概念的例题，不需要重新计算。",
+    "expected": {
+      "question_types": [
+        "concept"
+      ],
+      "needs_retrieval": true,
+      "retrieval_targets": [
+        "worked_example",
+        "concept",
+        "general"
+      ],
+      "needs_calculation": false,
+      "needs_verification": true
+    }
+  },
+  {
+    "id": "solve_with_reference_method",
+    "question": "参考教材中的换元法，计算积分 ∫2x cos(x²) dx。",
+    "expected": {
+      "question_types": [
+        "calculation"
+      ],
+      "needs_retrieval": true,
+      "retrieval_targets": [
+        "solution_method",
+        "worked_example",
+        "formula"
+      ],
+      "needs_calculation": true,
+      "needs_verification": true
+    }
+  },
+  {
+  "id": "self_contained_textbook_problem",
+  "question": "这是教材上的题：求 x²-4=0 的解，题目已完整给出，不需要查教材。",
+  "expected": {
+    "question_types": [
+      "calculation"
+    ],
+    "needs_retrieval": false,
+    "retrieval_targets": [
+      "none"
+    ],
+    "needs_calculation": true,
+    "needs_verification": true
+  }
+},
+{
+  "id": "textbook_method_required",
+  "question": "请按照教材本章介绍的因式分解方法求 x²-4=0 的解。",
+  "expected": {
+    "question_types": [
+      "calculation"
+    ],
+    "needs_retrieval": true,
+    "retrieval_targets": [
+      "solution_method",
+      "worked_example",
+      "general"
+    ],
+    "needs_calculation": true,
+    "needs_verification": true
+  }
+},
+{
+  "id": "generic_practice_generation",
+  "question": "给我生成三道一元二次方程练习题，并附答案，不需要参考教材。",
+  "expected": {
+    "question_types": [
+      "practice"
+    ],
+    "needs_retrieval": false,
+    "retrieval_targets": [
+      "none"
+    ],
+    "needs_calculation": true,
+    "needs_verification": true
+  }
+},
+{
+  "id": "textbook_aligned_practice_generation",
+  "question": "根据教材第三章的一元二次方程内容，生成三道由易到难的练习题并附答案。",
+  "expected": {
+    "question_types": [
+      "practice"
+    ],
+    "needs_retrieval": true,
+    "retrieval_targets": [
+      "exercise",
+      "worked_example",
+      "general"
+    ],
+    "needs_calculation": true,
+    "needs_verification": true
+  }
+}
+]

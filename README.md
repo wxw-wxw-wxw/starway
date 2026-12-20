@@ -4,19 +4,27 @@
 
 前端为 Vue 3 + TypeScript；Go 负责公开 API、认证、权限与权威持久化；Python Runtime 负责模型、工具和受预算约束的工作流。PostgreSQL 是业务事实来源，Redis 提供缓存/限流/租约，MinIO 保存私有图片与附件。
 
-## 日常启动：推荐 Docker
+## 从哪里读起
 
-**先启动 Docker Desktop，使用 Linux containers。** 在项目根目录运行（宿主机只需 Docker 与 Python 3.10+，不必另开 Go、Vite 或本机数据库）：
+| 场景 | 实现与验证 |
+| --- | --- |
+| 课程列表遇到高并发访问 | [列表回源与缓存](starway-backend/internal/service/published_course_list.go) · [UUID 布隆过滤器](starway-backend/internal/service/course_uuid_bloom.go) · [分页](starway-backend/internal/service/published_course_pagination.go) |
+| 学生向 Polaris 提问 | [前端](starway-web/src/) · [Go 与 Python 通信协议](docs/api/agent-contract.md) · [双路径路由评测](docs/evals/03-routing.md) |
+| 解题草稿存在错误或缺少条件 | [Agent 循环](starway-agent/agent/dual_path/agent_loop.py) · [Checker 核查与修正评测](docs/evals/05-checker-revision.md) · [全部评测报告](docs/evals/) |
+
+## 首次运行
+
+使用 Docker Desktop（Linux 容器）、Compose 2.30+ 和 Python 3.10+。一次克隆即可获取 Vue 前端、Go API 和 Python Runtime。后两者仍独立运行。
 
 ```powershell
-cd D:/computer/project
+git clone https://github.com/wxw-wxw-wxw/starway.git
+cd starway
+python deploy/stack.py init
 python deploy/stack.py up
 python deploy/stack.py check
 ```
 
-看到 `READY` 后打开 **http://localhost:8088**。若 `python` 不在 PATH，可把命令里的 `python` 换成本机已有的 `D:/computer/project/starway-agent/.venv/Scripts/python.exe`，无需重建虚拟环境。
-
-当前机器已初始化并验证，不必再次 `init`，也不用重复付费烟测。首次在别的机器部署，按 [Docker 说明](deploy/README.md) 隐藏输入真实模型密钥并执行一次 `init`；真实密钥不在仓库内。源码还需包含 `starway-agent` 子模块。
+首次运行时按[部署指南](deploy/README.md)准备模型密钥并通过交互提示输入。实际提问可能产生模型费用。已有配置时跳过 `init`，从项目根目录执行 `up` 和 `check`。看到 `READY` 后打开 **http://localhost:8088**。
 
 这是独立的新 Docker 数据库 `starway`，**不会导入原生 `starway_test` 的账号/课程**。网页可选择学生或教师自行注册；后端仅允许这两种角色，管理员不开放公开注册，也不能通过登录入口切换权限。访问固定用 `localhost`，不要换成 `127.0.0.1`，否则 Cookie/签名来源可能不一致。
 
@@ -65,25 +73,10 @@ python deploy/stack.py down
 ```text
 starway-web/       Vue 前端
 starway-backend/   Go API、仓储、迁移与测试
-starway-agent/     Python 子模块、正式 Runtime、领域工作流与测试
+starway-agent/     Polaris Python Runtime、领域工作流与测试
 deploy/           Docker、启动工具、部署验收（.local/ 不入库）
 docs/             当前架构、协议、路线与文档索引
 .claude/          本机执行证据、工作树和可恢复归档（不入库）
 ```
 
 [文档索引](docs/README.md) · [系统设计](docs/architecture/system-design.md) · [内部协议 1.5](docs/api/agent-contract.md) · [后续路线](docs/roadmap.md) · [本机部署实跑结果与限制](deploy/VERIFICATION_REPORT.md) · [目录整理记录](docs/directory-maintenance.md)
-
-历史执行卡与复盘保留在原路径，不当作当前启动说明。旧教材、Chroma 库和历史日志不是已确认可删的缓存，勿随意删除。
-
-## 冻结发布与 GitHub
-
-`demo-v1` 是单独生成、仅含当前源码快照的新发布历史，不继承本机旧提交。发布仓库不含真实环境配置、日志、教材原文、Chroma 数据库、个人笔记和旧 ZIP；本机原仓库与历史保留，不要从原仓库直接推送全部旧分支/标签。
-
-```powershell
-git clone --recurse-submodules https://github.com/wxw-wxw-wxw/starway.git
-cd starway
-```
-
-以上克隆须在两个发布仓库都已推送后使用；先发布 Python 子模块，再发布主仓库。首次部署需自行初始化密钥和数据，旧测试账号、数据库及 `.env` 不随代码分发。验证结果、安全扫描范围与未验证项见 [冻结记录](docs/demo-v1-freeze.md)。
-
-涉及 Python 子模块的提交需先提交子模块，再由根仓库记录其 gitlink；不要只提交根仓库而漏掉 Python 改动。

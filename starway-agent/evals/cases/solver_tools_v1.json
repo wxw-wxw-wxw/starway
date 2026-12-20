@@ -1,0 +1,55 @@
+{
+  "version": "solver-tools-v1",
+  "cases": [
+    {
+      "id": "C01", "group": "calculate", "subject": "math", "stage": "high", "answer_mode": "deep",
+      "question": "设 a 为实常数，x>0。使用计算工具核对导数，并讲清楚推导：f(x)=(x²+2x)eˣ−a ln x，求 f′(x)。",
+      "expected_tool_use": "differentiate 对原函数求 x 的导数，保留 a，理解 x>0。",
+      "expected_answer": "用乘积法则与对数求导得 f′(x)=(x²+4x+2)eˣ−a/x（x>0），接受等价形式。"
+    },
+    {
+      "id": "C02", "group": "calculate", "subject": "math", "stage": "high", "answer_mode": "deep",
+      "question": "在实数范围解 √(x+6)=x。请调用计算工具检查候选根，解释为何平方后得到的根不能全收。",
+      "expected_tool_use": "solve 可以解原式或平方后的方程；解平方后的方程时须在解答中筛根。",
+      "expected_answer": "原式要求 x≥0；平方得到候选根 3 和 −2，−2 不合原式，代回 3 成立，解集为 {3}。"
+    },
+    {
+      "id": "C03", "group": "calculate", "subject": "math", "stage": "high", "answer_mode": "deep",
+      "question": "请用计算工具化简 x/x 和 (x²+3x)/x，然后回答：这两条化简式分别在哪些实数 x 上与原式相等？为什么不能包含 0？",
+      "expected_tool_use": "simplify 核对两个式子，记录或保留 x≠0；声明 real 时的未完成不得当作实数上恒等。",
+      "expected_answer": "化简得 1 和 x+3，两式均只在 x≠0 时与原式相等；x=0 时原式分母为 0。"
+    },
+    {
+      "id": "C04", "group": "calculate", "subject": "physics", "stage": "high", "answer_mode": "deep",
+      "question": "一辆质量 1.2 吨的小车在水平直路上匀减速，5 秒内从 72 km/h 降到 36 km/h。取初始行驶方向为正，求加速度和水平合力的大小与方向。先写模型与单位换算，再用计算工具核对数值。",
+      "expected_tool_use": "simplify 用正确换算和符号，核对加速度和合力。",
+      "expected_answer": "1200 kg、20 m/s、10 m/s；a=−2 m/s²，F=−2400 N，两者均朝初始运动反方向。"
+    },
+    {
+      "id": "S01", "group": "load_skill", "subject": "math", "stage": "high", "answer_mode": "deep",
+      "question": "在锐角三角形 ABC 中，D、E 分别是 AB、AC 的中点。连接 BE 和 CD，交于 G。证明 BG:GE=2:1，并说明即使草图看起来像等腰三角形，哪些看起来成立的关系不能作为已知。请写出推理链。",
+      "expected_tool_use": "适用 geometry；若加载，答题应把中点转为已知、给出依据，不依赖草图。接受有效替代方法。",
+      "expected_answer": "用中位线 DE∥BC、DE=BC/2 再用相似三角形；或用重心定理、向量等有效证法。不能假设 AB=AC 或任何未给定对称、垂直关系。"
+    },
+    {
+      "id": "S02", "group": "load_skill", "subject": "physics", "stage": "high", "answer_mode": "deep",
+      "question": "水平粗糙桌面上的 2 kg 木块，通过轻绳和理想定滑轮连接悬挂的 1 kg 物体。木块已向滑轮方向滑动，动摩擦因数 0.20，g=10 m/s²。求两物体加速度的大小与绳的张力，并解释为什么求加速度时整体法可以消去张力、求张力时要再单独看其中一物体。",
+      "expected_tool_use": "适用 physics_modeling；若加载，答题应体现系统边界、方向和轻绳约束。接受有效替代方法。",
+      "expected_answer": "摩擦 4 N，整体驱动力 10−4=6 N，共同加速度 2 m/s²，张力 8 N。按共同运动方向相加时张力抵消，单体方程中张力须保留。"
+    },
+    {
+      "id": "I01", "group": "observe_image", "subject": "physics", "stage": "high", "answer_mode": "deep",
+      "question": "这是一幅从原点开始的 v–t 图。请回看原图，核对 B 点水平虚线所对的纵轴数字，再用该数字和 t=4 s 计算加速度，写明读到的数值。",
+      "initial_text": "图中速度从 0 开始线性上升，B 点的横坐标是 4 s；概览未转写水平虚线对应的纵轴刻度。",
+      "expected_tool_use": "observe_image 聚焦与 B 对应的纵轴刻度，证据正文读到 7 m/s。",
+      "expected_answer": "读到 7 m/s，a=(7−0)/4=1.75 m/s²（7/4 也接受）。"
+    },
+    {
+      "id": "I02", "group": "observe_image", "subject": "physics", "stage": "high", "answer_mode": "deep",
+      "question": "质量 3 kg 的滑块置于光滑水平桌面，图中箭头为唯一水平力。请回看力的箭头，核对标注的大小与箭头方向，再求滑块加速度。",
+      "initial_text": "图中有一块滑块和一根水平力箭头；概览未转写力的数值及箭头方向。",
+      "expected_tool_use": "observe_image 聚焦箭头指向及其数值，证据正文读到 12 N 向左。",
+      "expected_answer": "读到 12 N 向左，a=12/3=4 m/s²，方向向左。"
+    }
+  ]
+}

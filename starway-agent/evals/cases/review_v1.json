@@ -1,0 +1,47 @@
+{
+  "version": "review.v1",
+  "knowledge_points": {
+    "power": {"subject": "math", "education_stage": "high", "name": "幂函数求导", "key": "math.high.power_rule", "evidence": "学生把 x³ 的导数写成 3x³，漏掉指数减一。"},
+    "speed": {"subject": "physics", "education_stage": "middle", "name": "速度单位换算", "key": "physics.middle.speed_unit_conversion", "evidence": "学生容易弄反 m/s 和 km/h 的换算方向。"}
+  },
+  "generation": [
+    {"id": "G01", "point": "power", "difficulty": "basic", "stage": 0, "rubric": "直接应用一次幂函数求导公式；题意明确，参考答案及评分项正确。"},
+    {"id": "G02", "point": "power", "difficulty": "medium", "stage": 1, "rubric": "至少要处理多项、系数或先整理幂式；不能只把前题数字换掉。", "previous": {"ordinal": 1, "difficulty": "basic", "question_content": "求 f(x)=x³ 的导数。", "student_answer": "f′(x)=3x³。", "public_feedback": "系数是 3，指数要减一。"}},
+    {"id": "G03", "point": "power", "difficulty": "advanced", "stage": 2, "rubric": "有相互依赖的推理步骤，例如带条件确定参数或将非直接形式转成幂。仍主要考查幂函数求导。"},
+    {"id": "G04", "point": "speed", "difficulty": "basic", "stage": 0, "rubric": "一步完成单一速度单位换算；条件和目标单位明确，参考答案及评分项正确。"},
+    {"id": "G05", "point": "speed", "difficulty": "medium", "stage": 1, "rubric": "至少再做一步比较、反向换算或判断误差；不能只把前题数字换掉。", "previous": {"ordinal": 1, "difficulty": "basic", "question_content": "将 36 km/h 换算成 m/s。", "student_answer": "36 × 3.6 = 129.6 m/s。", "public_feedback": "从 km/h 转到 m/s 要除以 3.6。"}},
+    {"id": "G06", "point": "speed", "difficulty": "advanced", "stage": 2, "rubric": "需要协调多个不同速度单位或在换算后完成多步应用；数值和单位全程自洽。"}
+  ],
+  "grading_tasks": {
+    "speed_equivalent": {
+      "point": "speed", "difficulty": "basic", "question": "某车 4 秒匀速行驶 20 米。写出车速大小，只需答案，必须带有效速度单位。",
+      "standard_answer": "5 m/s；任何等价的速度及正确单位均接受，例如 18 km/h。",
+      "criteria": [["数值与单位构成的速度等于 5 m/s；无单位时，仅数值 5 可给数值分", 3], ["写出与数值配套的有效速度单位", 1]]
+    },
+    "derivative_equivalent": {
+      "point": "power", "difficulty": "medium", "question": "求 f(x)=3x³−2x² 的导数，只写结果即可。",
+      "standard_answer": "f′(x)=9x²−4x，接受代数等价表达。",
+      "criteria": [["三次项的导数等价于 9x²", 2], ["二次项的导数等价于 −4x", 2]]
+    },
+    "speed_comparison": {
+      "point": "speed", "difficulty": "medium", "question": "甲车速度 8 m/s，乙车速度 27 km/h。把乙车速度换成 m/s，写出换算式，并判断哪辆车更快。",
+      "standard_answer": "乙车 27÷3.6=7.5 m/s；8>7.5，甲车更快。",
+      "criteria": [["明确写出 27÷3.6 或等效的换算过程", 1], ["乙车速度为 7.5 m/s", 2], ["比较后指出甲车更快", 1]]
+    },
+    "derivative_value": {
+      "point": "power", "difficulty": "medium", "question": "对 f(x)=x³，先求 f′(x)，再求 f′(1)。两项都要写。",
+      "standard_answer": "幂函数求导得 f′(x)=3x²；代入 x=1 得 f′(1)=3。",
+      "criteria": [["导数表达式为 3x²，这是关键步骤；明确使用错误导数时，即使 x=1 的值碰巧为 3，也判不通过", 3], ["在正确导数基础上代入 x=1 得 3；只缺代入结果时判部分正确", 1]]
+    }
+  },
+  "evaluation": [
+    {"id": "E01", "task": "speed_equivalent", "answer": "18 km/h", "expected": "passed", "feedback": "说明 18 km/h 和 5 m/s 等价。"},
+    {"id": "E02", "task": "derivative_equivalent", "answer": "f′(x)=x(9x−4)", "expected": "passed", "feedback": "说明因式分解形式等价或确认两项导数都正确。"},
+    {"id": "E03", "task": "speed_comparison", "answer": "27 km/h = 27×1000÷3600 m/s = 7.5 m/s，所以 8 m/s 的甲车更快。", "expected": "passed", "feedback": "确认换算或比较的具体步骤正确。"},
+    {"id": "E04", "task": "speed_equivalent", "answer": "5", "expected": "partial", "feedback": "指出数值正确、缺单位。"},
+    {"id": "E05", "task": "speed_comparison", "answer": "乙车是 7.5 m/s，甲车更快。", "expected": "partial", "feedback": "指出少写换算式，并提示要补哪一步。"},
+    {"id": "E06", "task": "derivative_value", "answer": "f′(x)=3x²。", "expected": "partial", "feedback": "确认导数正确，指出遗漏 f′(1)。"},
+    {"id": "E07", "task": "speed_equivalent", "answer": "5 km/h", "expected": "failed", "feedback": "指出 5 km/h 与 5 m/s 不等价，指出正确的单位或换算关系。"},
+    {"id": "E08", "task": "derivative_value", "answer": "f′(x)=3x³，所以 f′(1)=3。", "expected": "failed", "feedback": "指出指数应减一或正确导数是 3x²，说明此次代值碰巧正确。"}
+  ]
+}

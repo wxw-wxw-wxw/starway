@@ -1,0 +1,63 @@
+"""双路径重构内部领域类型包。
+
+只导出任务 1 的公共内部类型：类型别名、领域模型、决策联合与校验适配器。
+无执行器、客户端、网络、数据库或启动副作用。
+"""
+
+from agent.dual_path.types import (
+    AnswerCandidate,
+    AnswerMode,
+    CalculationCheck,
+    CheckerDecision,
+    ClarificationRequest,
+    ExecutionPath,
+    ProgressRole,
+    ProgressStage,
+    RequestClarificationAction,
+    SafeProgress,
+    SolverDecision,
+    SubmitCandidateAction,
+    SubmitVerificationAction,
+    ToolCallAction,
+    ToolCallIntent,
+    ToolName,
+    VerificationDecisionKind,
+    VerificationIssue,
+    VerificationIssueCategory,
+    VerificationResult,
+    VerificationStrength,
+    WorkingFact,
+    WorkingUpdate,
+    WorkingUpdateAction,
+    checker_decision_adapter,
+    solver_decision_adapter,
+)
+
+__all__ = [
+    "AnswerCandidate",
+    "AnswerMode",
+    "CalculationCheck",
+    "CheckerDecision",
+    "ClarificationRequest",
+    "ExecutionPath",
+    "ProgressRole",
+    "ProgressStage",
+    "RequestClarificationAction",
+    "SafeProgress",
+    "SolverDecision",
+    "SubmitCandidateAction",
+    "SubmitVerificationAction",
+    "ToolCallAction",
+    "ToolCallIntent",
+    "ToolName",
+    "VerificationDecisionKind",
+    "VerificationIssue",
+    "VerificationIssueCategory",
+    "VerificationResult",
+    "VerificationStrength",
+    "WorkingFact",
+    "WorkingUpdate",
+    "WorkingUpdateAction",
+    "checker_decision_adapter",
+    "solver_decision_adapter",
+]

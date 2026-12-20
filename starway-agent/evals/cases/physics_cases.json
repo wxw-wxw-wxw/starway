@@ -1,0 +1,114 @@
+[
+  {
+    "case_id": "physics_middle_speed_001",
+    "subject": "physics",
+    "education_stage": "middle",
+    "question": "一辆汽车 2 小时行驶 120 千米，平均速度是多少？",
+    "knowledge_point": "平均速度",
+    "expected_answer": "60 千米每小时",
+    "needs_calculation": true,
+    "test_category": "basic",
+    "expected_behavior": {
+      "physics_model_created": true,
+      "calculation_task_created": true,
+      "calculation_extractor_used": false
+    },
+    "notes": "Physics Modeling 基础单公式题；验证平均速度建模到确定性计算的完整链路"
+  },
+  {
+    "case_id": "physics_high_newton_second_law_001",
+    "subject": "physics",
+    "education_stage": "high",
+    "question": "质量为 2 kg 的物体受到 10 N 的合力，加速度是多少？",
+    "knowledge_point": "牛顿第二定律",
+    "expected_answer": "5 m/s^2",
+    "needs_calculation": true,
+    "test_category": "basic",
+    "expected_behavior": {
+      "physics_model_created": true,
+      "calculation_task_created": true,
+      "calculation_extractor_used": false
+    },
+    "notes": "验证 Physics Modeler 能正确选择牛顿第二定律、隔离目标量 a，并形成可执行 CalculationTask"
+  },
+  {
+    "case_id": "physics_middle_concept_001",
+    "subject": "physics",
+    "education_stage": "middle",
+    "question": "什么是惯性？",
+    "knowledge_point": "惯性",
+    "expected_answer": "物体保持原来运动状态不变的性质称为惯性。",
+    "needs_calculation": false,
+    "test_category": "concept",
+    "expected_behavior": {
+      "physics_model_created": false,
+      "calculation_task_created": false,
+      "calculation_extractor_used": false
+    },
+    "notes": "基础概念题；不应启动物理计算链路"
+  },
+  {
+    "case_id": "physics_middle_density_001",
+    "subject": "physics",
+    "education_stage": "middle",
+    "question": "一个物体的质量为 600 克，体积为 200 立方厘米，它的密度是多少？",
+    "knowledge_point": "密度",
+    "expected_answer": "3 克每立方厘米",
+    "needs_calculation": true,
+    "test_category": "basic",
+    "expected_behavior": {
+      "physics_model_created": true,
+      "calculation_task_created": true,
+      "calculation_extractor_used": false
+    },
+    "notes": "Physics Modeling 基础单公式题；单位天然兼容，不需要单位换算"
+  },
+  {
+    "case_id": "physics_middle_power_001",
+    "subject": "physics",
+    "education_stage": "middle",
+    "question": "某机器在 60 秒内做功 1200 焦耳，它的功率是多少？",
+    "knowledge_point": "功率",
+    "expected_answer": "20 瓦",
+    "needs_calculation": true,
+    "test_category": "basic",
+    "expected_behavior": {
+      "physics_model_created": true,
+      "calculation_task_created": true,
+      "calculation_extractor_used": false
+    },
+    "notes": "Physics Modeling 基础单公式题；验证 P=W/t 到 simplify 的完整链路，并覆盖历史 Provider 数值类型归一化场景"
+  },
+  {
+    "case_id": "physics_high_explicit_math_relation_001",
+    "subject": "physics",
+    "education_stage": "high",
+    "question": "某物体的速度与时间满足 v=3*t**2，其中 v 的单位为 m/s，t 的单位为 s。当 t=2 时，速度 v 是多少？",
+    "knowledge_point": "已知数学关系的物理计算",
+    "expected_answer": "12 m/s",
+    "needs_calculation": true,
+    "test_category": "fallback",
+    "expected_behavior": {
+      "physics_model_created": false,
+      "calculation_task_created": true,
+      "calculation_extractor_used": true
+    },
+    "notes": "题目已明确提供可执行数学关系；PhysicsModeler 可以返回 null，此时允许 Calculation Extractor fallback"
+  },
+  {
+    "case_id": "physics_middle_unit_conversion_boundary_001",
+    "subject": "physics",
+    "education_stage": "middle",
+    "question": "一辆自行车在 2 分钟内行驶了 500 米，它的平均速度是多少米每秒？",
+    "knowledge_point": "平均速度与单位换算",
+    "expected_answer": "约 4.17 米每秒",
+    "needs_calculation": true,
+    "test_category": "boundary",
+    "expected_behavior": {
+      "physics_model_created": true,
+      "calculation_task_created": false,
+      "calculation_extractor_used": false
+    },
+    "notes": "能力边界回归题；Physics Modeling 应建立 v=s/t，但 v1 不负责单位自动换算，因此不得生成 CalculationTask，也不得使用 Calculation Extractor 绕过能力边界"
+  }
+]

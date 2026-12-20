@@ -16,7 +16,7 @@
 
 1. 安装并启动 Docker Desktop，选择 Linux containers，确认 `docker info` 与 `docker compose version` 正常。
 2. 确保 Python 3.10+ 可用；本机已有的项目解释器可直接用。
-3. 确保 Git 子模块已有源码（`starway-agent/runtime_main.py` 存在）。
+3. 在仓库根目录确认 Polaris 源码完整（`starway-agent/runtime_main.py` 存在）。
 4. 确保 8088、19000 未被其他进程占用。**不用停你当前的 8080/8001/5173/5432/6379/9000 服务**。
 5. 准备真实模型 API key、模型名和 HTTPS API base。工具不读取原有 `.env`，也不复用原有数据库口令。
 
@@ -25,8 +25,7 @@
 在项目根目录执行：
 
 ```powershell
-cd D:/computer/project
-& 'D:/computer/project/starway-agent/.venv/Scripts/python.exe' deploy/stack.py init
+python deploy/stack.py init
 ```
 
 交互输入模型 key（不回显）与模型名。默认 API base 是项目既有的 `https://api.deepseek.com`，默认模型名是项目既有的 `deepseek-flash`；**名称来自本项目配置，不代表供应商已验证你账号可用**。实际模型必须与你的服务商/额度一致。默认值不合适时，在同一个终端先设置非密钥配置，例如：
@@ -53,7 +52,7 @@ $env:AGENT_RUNTIME_MAIN_MODEL = '你的实际模型名'
 ## 3. 构建并启动
 
 ```powershell
-& 'D:/computer/project/starway-agent/.venv/Scripts/python.exe' deploy/stack.py up
+python deploy/stack.py up
 ```
 
 第一次会安装镜像内依赖、编译 Go/前端和固定版本 MinIO/客户端，耗时与网络/内存有关。Python 为保持现有正式运行时兼容，使用完整的已有 requirements，镜像会比较大；本批不另做依赖裁剪重构。
@@ -101,9 +100,9 @@ $env:AGENT_RUNTIME_MAIN_MODEL = '你的实际模型名'
 
 ```powershell
 # 仅检查健康，不付费、不创建业务数据：
-& 'D:/computer/project/starway-agent/.venv/Scripts/python.exe' deploy/smoke.py
+python deploy/smoke.py
 # 显式付费验收，一轮工作流可能发起多个模型物理请求：
-& 'D:/computer/project/starway-agent/.venv/Scripts/python.exe' deploy/smoke.py --paid
+python deploy/smoke.py --paid
 ```
 
 `--paid` 会在独立 Docker 库创建一个合成学生、一条会话/问答和一张极小合成图片，均保留登记；账号口令只保存在 `.local/smoke-account.json`，运行意图在首次准入前保存到 `.local/smoke-run.json`。已有运行登记时会拒绝再次付费执行，必须先人工核对旧结果，不能为重跑而直接删除登记。当前环境已完成这次验收，**不需要再运行 `--paid`**。首次使用网页请注册自己的新账号；这里是新库，不会自动出现原生开发库的账号与历史数据。
@@ -111,11 +110,11 @@ $env:AGENT_RUNTIME_MAIN_MODEL = '你的实际模型名'
 ## 6. 日常操作、故障和数据安全
 
 ```powershell
-& 'D:/computer/project/starway-agent/.venv/Scripts/python.exe' deploy/stack.py check
-& 'D:/computer/project/starway-agent/.venv/Scripts/python.exe' deploy/stack.py status
-& 'D:/computer/project/starway-agent/.venv/Scripts/python.exe' deploy/stack.py logs --service backend
-& 'D:/computer/project/starway-agent/.venv/Scripts/python.exe' deploy/stack.py logs --service runtime
-& 'D:/computer/project/starway-agent/.venv/Scripts/python.exe' deploy/stack.py down
+python deploy/stack.py check
+python deploy/stack.py status
+python deploy/stack.py logs --service backend
+python deploy/stack.py logs --service runtime
+python deploy/stack.py down
 ```
 
 `down` 只停本 Compose 项目，**不加 `--volumes`、不 prune、不停原生服务**；PG/Redis/MinIO 的命名卷保留，下次 `up` 继续使用。不要手工执行 `down -v`，那会销毁新环境中的账号、课程、图片等数据。
@@ -143,16 +142,15 @@ Runtime 的 `/app/logs` 使用独立命名卷 `runtime-logs`。新诊断 JSONL �
 经单独批准部署并生成新日志后，可按真实运行 UUID 查询（没有过滤条件会在访问 Docker 前拒绝；同时传入两种编号时按 AND 匹配）：
 
 ```powershell
-Set-Location 'D:/computer/project'
 $env:PYTHONUTF8 = '1'
 $env:PYTHONIOENCODING = 'utf-8'
-& 'D:/computer/project/starway-agent/.venv/Scripts/python.exe' deploy/inspect_run.py --run-id '<真实运行 UUID>'
+python deploy/inspect_run.py --run-id '<真实运行 UUID>'
 ```
 
 需要中文阶段时间线和失败摘要时，在同一命令后加 `--format text`（默认仍为 JSON，现有脚本不受影响）。人类视图在宿主渲染已有脱敏记录，不需要重新运行问题或调用模型：
 
 ```powershell
-& 'D:/computer/project/starway-agent/.venv/Scripts/python.exe' deploy/inspect_run.py --run-id '<真实运行 UUID>' --format text
+python deploy/inspect_run.py --run-id '<真实运行 UUID>' --format text
 ```
 
 人类视图使用北京时间 `+08:00`、短运行编号和中文角色/阶段；终局展示完整定位编号及本次失败操作的尝试摘要。短编号只用于阅读，不用于关联或查询。`核查阶段结束` 不等于核查通过，`主结果已准备` 不等于 Go 已提交；尝试中的 token 不是整轮总量或供应商账单。扫描/展示截断仍明确提示并返回非零。详见[日志可读性说明](../docs/runtime-log-readability.md)。
@@ -166,7 +164,7 @@ $env:PYTHONIOENCODING = 'utf-8'
 ## 7. 验证边界与命令
 
 ```powershell
-& 'D:/computer/project/starway-agent/.venv/Scripts/python.exe' -m unittest discover -s deploy -p 'test_*.py' -v
+python -m unittest discover -s deploy -p 'test_*.py' -v
 ```
 
 离线测试覆盖：配置生成与失败清理/拒绝覆盖、key 原样注入且不打印、凭据隔离、只读 ACL/数据库授权规则、付费默认接通但不绕过双路径、就绪失败关闭、端口冲突、Compose 版本/项目隔离、保留数据停机、SSE 代理规则、公开配置模板等。正式入口导入测试需 Runtime 依赖已安装，在子进程禁止旧数据库/全局 AI 装配、dotenv 读取与网络连接；旧工作流原套件也应按影响回归。这些离线测试不是容器运行证明。

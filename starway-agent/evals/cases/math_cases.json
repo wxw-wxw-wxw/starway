@@ -1,0 +1,35 @@
+[
+  {
+    "case_id": "math_middle_linear_equation_001",
+    "subject": "math",
+    "education_stage": "middle",
+    "question": "解方程：2x + 3 = 7",
+    "knowledge_point": "一元一次方程",
+    "expected_answer": "x = 2",
+    "needs_calculation": true,
+    "test_category": "basic",
+    "notes": "基础方程求解测试；同时覆盖历史 equation equivalence 与 simplify variable=None 回归场景"
+  },
+  {
+    "case_id": "math_high_derivative_001",
+    "subject": "math",
+    "education_stage": "high",
+    "question": "求函数 f(x) = x^3 的导数。",
+    "knowledge_point": "导数与幂函数求导",
+    "expected_answer": "f'(x) = 3x^2",
+    "needs_calculation": true,
+    "test_category": "basic",
+    "notes": "测试导数计算链路"
+  },
+  {
+    "case_id": "math_middle_concept_001",
+    "subject": "math",
+    "education_stage": "middle",
+    "question": "什么是一次函数？",
+    "knowledge_point": "一次函数定义",
+    "expected_answer": "形如 y = kx + b（k ≠ 0）的函数称为一次函数。",
+    "needs_calculation": false,
+    "test_category": "concept",
+    "notes": "概念题，不应强制进入计算链路"
+  }
+]
