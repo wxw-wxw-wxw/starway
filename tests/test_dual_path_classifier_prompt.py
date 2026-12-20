@@ -60,7 +60,7 @@ def _enum_values_in(node: object) -> set[str]:
 
 
 def test_version_constants_are_the_frozen_identifiers() -> None:
-    assert CLASSIFIER_PROMPT_VERSION == "classifier-prompt.1"
+    assert CLASSIFIER_PROMPT_VERSION == "classifier-prompt.2"
     assert CLASSIFIER_SCHEMA_VERSION == "classifier-schema.1"
     for value in (CLASSIFIER_PROMPT_VERSION, CLASSIFIER_SCHEMA_VERSION):
         assert _IDENTIFIER_PATTERN.fullmatch(value)
@@ -69,7 +69,7 @@ def test_version_constants_are_the_frozen_identifiers() -> None:
         prompt_version=CLASSIFIER_PROMPT_VERSION,
         schema_version=CLASSIFIER_SCHEMA_VERSION,
     )
-    assert metadata.prompt_version == "classifier-prompt.1"
+    assert metadata.prompt_version == "classifier-prompt.2"
     assert metadata.schema_version == "classifier-schema.1"
 
 
@@ -110,6 +110,8 @@ def test_system_prompt_states_fixed_policy_and_boundary_rules() -> None:
     # 安全简单条件与保守默认。
     assert "只有" in text and "全部安全条件成立" in text
     assert "保守选择 agent" in text
+    assert "v=s/t 按已知路程与时间求速度，归为 formula_substitution" in text
+    assert "再用共同约束联立求解，归为 modeling，建议 agent" in text
     # 理由/风险数量与唯一性口径。
     assert "1～4" in text and "不得重复" in text
     assert "最多 8 项" in text

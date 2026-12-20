@@ -12,7 +12,7 @@ import pytest
 from agent.review.clients import (
     ReviewModelTimeoutError,
 )
-from agent.review.schemas import ReviewEvaluationOutput
+from agent.review.schemas import ReviewEvaluationOutput, ReviewGenerationCheckOutput
 from agent.vision_context import VISION_EVIDENCE_RULES
 from contracts.agent_runtime import (
     AgentRuntimeRequest,
@@ -271,11 +271,13 @@ class FakeStructuredModel:
         self,
         *,
         payload: dict[str, object] | None = None,
+        check_payload: dict[str, object] | None = None,
         error: Exception | None = None,
         block: bool = False,
     ) -> None:
         self.calls: list[dict[str, object]] = []
         self._payload = payload
+        self._check_payload = check_payload
         self._error = error
         self._block = block
         self.started = asyncio.Event()
@@ -310,6 +312,11 @@ class FakeStructuredModel:
 
         if self._error is not None:
             raise self._error
+
+        if schema is ReviewGenerationCheckOutput:
+            return schema.model_validate(self._check_payload or {
+                "rubric_coverage": "评分规则覆盖解法", "verdict": "pass", "issues": [],
+            })
 
         return schema.model_validate(
             self._payload
@@ -1112,6 +1119,24 @@ async def test_executor_routes_review_generate_without_main_context():
         item for item in output if isinstance(item, str)
     )
     assert len(output) == 2
+
+
+@pytest.mark.asyncio
+async def test_executor_blocks_review_question_after_second_rejection():
+    model = FakeStructuredModel(check_payload={
+        "rubric_coverage": "遗漏了一条等价解法",
+        "verdict": "revise",
+        "issues": [{"kind": "rubric_mismatch", "detail": "校验内部详情"}],
+    })
+    executor = RuntimeWorkflowExecutor(review_ready_dependencies(FakeReviewContextRepository(), model=model))
+
+    with pytest.raises(RuntimeWorkflowExecutionError) as raised:
+        async for _ in executor(review_runtime_request("review_generate")):
+            pytest.fail("未通过校验的题目不能输出任何片段或完成载荷")
+
+    assert raised.value.code == "review_output_invalid"
+    assert "校验内部详情" not in str(raised.value)
+    assert len(model.calls) == 4
 
 
 @pytest.mark.asyncio

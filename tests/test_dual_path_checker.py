@@ -778,6 +778,45 @@ async def test_program_gate_all_matched_then_semantic_approval() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("claimed,approved", [("4", True), ("2", False)])
+async def test_numeric_scoped_gate_reaches_sdk_only_for_a_verified_identity(claimed, approved):
+    harness=_harness()
+    candidate=_answer_with_checks([_check_item(
+        expression="2*2",claimed=claimed,requested_domain="real",
+    )])
+    result=await _checker(harness,_pending_snapshot(harness,candidate=candidate)).check()
+    if approved:
+        assert isinstance(result,CheckApprovedResult)
+        assert result.deterministic.matched_items==1
+        assert len(harness.sdks["checker"].requests)==1
+        text=_joined(harness.sdks["checker"].requests[0])
+        assert "求导与点值是两件事" in text
+        assert "实际覆盖 real" in text
+    else:
+        assert isinstance(result,CheckRevisionResult)
+        assert result.deterministic.failed_items==1
+        assert harness.sdks["checker"].requests==[]
+        assert "不一致" in result.verification.issues[0].description
+    assert harness.executor.stats().real_attempts==1
+
+
+@pytest.mark.asyncio
+async def test_checker_actual_sdk_receives_fixed_reason_after_incomplete_tool_check():
+    action={"kind":"call_tool","request":{"tool_name":"calculate","arguments":{"tasks":[{
+        "operation":"simplify","expression":"1/x","claimed_expression":"1/x","requested_domain":"real",
+    }]}}}
+    harness=_harness(_scripted(_response(_json(action)),_approved_response()))
+    result=await _checker(harness,_pending_snapshot(harness,candidate=_candidate())).check()
+    assert isinstance(result,CheckApprovedResult)
+    assert len(harness.sdks["checker"].requests)==2
+    text=_joined(harness.sdks["checker"].requests[1])
+    assert "原因分类：scope_unproven" in text
+    assert "保留原范围" in text
+    assert "不能据此判定声明错误" in text
+    assert harness.executor.stats().real_attempts==1
+
+
+@pytest.mark.asyncio
 async def test_checker_sdk_receives_verified_calculation_scope() -> None:
     harness = _harness()
     candidate = _answer_with_checks(

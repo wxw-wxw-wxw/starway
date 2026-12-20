@@ -22,6 +22,7 @@ from pydantic import (
     ConfigDict,
     Field,
     field_validator,
+    model_validator,
 )
 
 from contracts.agent_runtime import (  # 复用协议 1.1 的隐藏输出结构和长度上限。
@@ -249,6 +250,37 @@ class ReviewGenerationOutput(
             ),
             difficulty=self.difficulty,
         )
+
+
+class ReviewGenerationCheckIssue(ReviewSchemaModel):
+    """一道候选题需要返修的具体原因。"""
+
+    kind: Literal["unsolvable", "answer_incorrect", "rubric_mismatch"]
+    detail: str = Field(min_length=1, max_length=400)
+
+    @field_validator("detail")
+    @classmethod
+    def validate_detail(cls, value: str) -> str:
+        return _reject_blank_text(value, "复习题校验说明")
+
+
+class ReviewGenerationCheckOutput(ReviewSchemaModel):
+    """出题 Checker 的内部结论，附带返修所需的最少信息。"""
+
+    rubric_coverage: str = Field(min_length=1, max_length=400)
+    verdict: Literal["pass", "revise"]
+    issues: tuple[ReviewGenerationCheckIssue, ...] = Field(max_length=3)
+
+    @field_validator("rubric_coverage")
+    @classmethod
+    def validate_rubric_coverage(cls, value: str) -> str:
+        return _reject_blank_text(value, "等价解法评分核对")
+
+    @model_validator(mode="after")
+    def validate_verdict(self) -> "ReviewGenerationCheckOutput":
+        if (self.verdict == "revise") != bool(self.issues):
+            raise ValueError("通过时问题必须为空，返修时必须给出具体问题")
+        return self
 
 
 class ReviewEvaluationOutput(

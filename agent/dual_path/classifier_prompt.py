@@ -13,7 +13,7 @@ from __future__ import annotations
 
 import json
 
-CLASSIFIER_PROMPT_VERSION = "classifier-prompt.1"
+CLASSIFIER_PROMPT_VERSION = "classifier-prompt.2"
 CLASSIFIER_SCHEMA_VERSION = "classifier-schema.1"
 
 # 固定中文说明：程序与 Prompt 共用同一份表（键集合由一致性测试与领域枚举核对）。
@@ -72,6 +72,15 @@ CLASSIFIER_SYSTEM_PROMPT = "\n".join(
         "- other：不属于以上任何类型。",
         "其中 calculation、concept_explanation、formula_substitution 是首版三类简单任务；"
         "其余四类超出简单覆盖。",
+        "",
+        "【区分直接计算与建模】",
+        "判断题目是否已经给出足以直接求值的公式或方程。已给公式和所需数值时，"
+        "例如用 v=s/t 按已知路程与时间求速度，归为 formula_substitution。"
+        "已给具体方程组且只要求常规联立求值时，可以归为 calculation。",
+        "若需要先选择研究对象，为互相作用的物体分别建立运动或受力方程，"
+        "再用共同约束联立求解，归为 modeling，建议 agent，理由为 requires_modeling。"
+        "例如两个相连物体都需要列受力方程，再结合共同加速度求出未知量。"
+        "即使题目提到牛顿第二定律、数字齐全、最后的联立计算很短，仍归为 modeling。",
         "",
         "【execution_complexity 取值】",
         "- routine：解法路径明确、可直接执行。",

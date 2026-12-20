@@ -39,6 +39,7 @@ simple_generator）固定拒绝为 `role_field_not_allowed`，非严格布尔的
 
 from __future__ import annotations
 
+import re
 from collections.abc import Sequence
 from dataclasses import dataclass, field, replace
 from typing import Literal
@@ -83,6 +84,36 @@ MARKER_MATERIAL = "【显式选择的外部资料】"
 _AFFIRMATIVE = "是"
 _NEGATIVE = "否"
 _COMPLETED = "completed"
+_PREVIOUS_TURN_REFERENCE = re.compile(
+    r"上(?:一)?轮(?!(?:的)?(?:迭代|循环|训练|比赛|投票|实验))"
+    r"|上(?:一)?条(?:消息|回复|回答|约定|记录|数据|条件)|上一[题问]"
+    r"|刚才(?:那道题|的(?:题目|回答|答复|条件|记录|约定))"
+    r"|\b(?:the|your|my|our)\s+(?:previous|last)\s+(?:turn|message|answer|reply|question)\b",
+    re.IGNORECASE,
+)
+_ANSWER_GUIDANCE = {
+    "hint_first": "先给一个具体可操作的解题提示，再按需展开步骤并给出结论。",
+    "direct": "先给出结论，再解释关键步骤。",
+}
+
+
+def with_answer_guidance(requirement: str, context: MainRuntimeContext) -> str:
+    """用已启用的学习偏好为候选正文添加固定的引导指令。"""
+    profile = context.profile
+    if (
+        not context.personalization_enabled
+        or profile is None
+        or not profile.personalization_enabled
+    ):
+        return requirement
+    guidance = _ANSWER_GUIDANCE.get(profile.guidance_mode)
+    if guidance is None:
+        return requirement
+    return (
+        f"{requirement}\n\n【引导方式】\n- {guidance}\n"
+        "学生本轮明确提出的讲解要求优先于此偏好。"
+        "引导方式只影响候选正文的呈现，不改变判定门槛、工具规则与行动选择。"
+    )
 
 
 class RoleContextError(ValueError):
@@ -146,6 +177,9 @@ class RoleContextRequest:
     required_message_ids: tuple[tuple[UUID, int | None], ...] = ()
     pin_required: bool = False
     include_overview: bool = False
+    # Only the trusted force-search orchestration may expose its bounded,
+    # authorized candidates to classification before a clarification decision.
+    include_forced_memory: bool = False
 
 
 @dataclass(frozen=True)
@@ -288,6 +322,26 @@ def _is_legal_turn(turn: RuntimeTurn) -> bool:
         if not message.content.strip():
             return False
     return True
+
+
+def previous_turn_reference(
+    question: str, history: Sequence[RuntimeTurn], *, before_sequence: int
+) -> UUID | None:
+    """将明确的上一轮引用定位到本次请求之前最近一轮已授权的完整历史。"""
+    if not _PREVIOUS_TURN_REFERENCE.search(question):
+        return None
+    previous = max(
+        (
+            turn for turn in history
+            if _is_legal_turn(turn)
+            and turn.user_message.role == "user"
+            and turn.assistant_message.role == "assistant"
+            and 0 < turn.user_message.sequence_number < turn.assistant_message.sequence_number < before_sequence
+        ),
+        key=lambda turn: (turn.user_message.sequence_number, turn.assistant_message.sequence_number),
+        default=None,
+    )
+    return None if previous is None else previous.user_message.id
 
 
 def _message_matches(
@@ -679,6 +733,10 @@ def _validate_role_fields(
     request: RoleContextRequest, inclusion: _RoleInclusion
 ) -> None:
     """角色字段矩阵的拒绝面：非本角色字段一律显式拒绝，不做静默丢弃。"""
+    if type(request.include_forced_memory) is not bool or (
+        request.include_forced_memory and request.role != "classifier"
+    ):
+        raise RoleContextError("强制检索候选仅允许显式交给分类角色", code="role_field_not_allowed")
     if request.candidate is not None and not inclusion.candidate:
         raise RoleContextError(
             "该角色不接受待核查候选字段", code="role_field_not_allowed"
@@ -927,6 +985,7 @@ def _freeze_request(request: RoleContextRequest) -> RoleContextRequest:
         required_message_ids=_freeze_required_refs(request.required_message_ids),
         pin_required=request.pin_required,
         include_overview=request.include_overview,
+        include_forced_memory=request.include_forced_memory,
     )
 
 
@@ -1033,7 +1092,9 @@ async def build_role_context(
         overview_context="",
         retrieval_candidates=(
             tuple(frozen.context.retrieval_candidates.items)
-            if inclusion.retrieval_candidates
+            if inclusion.retrieval_candidates or (
+                frozen.role == "classifier" and frozen.include_forced_memory
+            )
             else ()
         ),
         tool_contexts=required_blocks + material_blocks,

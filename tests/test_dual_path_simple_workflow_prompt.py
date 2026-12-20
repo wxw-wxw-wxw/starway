@@ -66,7 +66,7 @@ def _enum_values_in(node: object) -> set[str]:
 
 def test_version_constants_are_the_frozen_identifiers() -> None:
     # 表达偏好进入模型消息后正文变化：Prompt 版本如实递增，schema 未变。
-    assert SIMPLE_WORKFLOW_PROMPT_VERSION == "simple-workflow-prompt.3"
+    assert SIMPLE_WORKFLOW_PROMPT_VERSION == "simple-workflow-prompt.5"
     assert SIMPLE_WORKFLOW_SCHEMA_VERSION == "simple-workflow-schema.2"
     for value in (SIMPLE_WORKFLOW_PROMPT_VERSION, SIMPLE_WORKFLOW_SCHEMA_VERSION):
         assert _IDENTIFIER_PATTERN.fullmatch(value)
@@ -75,7 +75,7 @@ def test_version_constants_are_the_frozen_identifiers() -> None:
         prompt_version=SIMPLE_WORKFLOW_PROMPT_VERSION,
         schema_version=SIMPLE_WORKFLOW_SCHEMA_VERSION,
     )
-    assert metadata.prompt_version == "simple-workflow-prompt.3"
+    assert metadata.prompt_version == "simple-workflow-prompt.5"
     assert metadata.schema_version == "simple-workflow-schema.2"
 
 

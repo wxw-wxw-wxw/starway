@@ -8,6 +8,7 @@ from services.memory_context_builder import (
     ContextBuildRequest,
     ContextMessage,
     ContextTurn,
+    SIDE_ANCHOR_LABEL,
     build_memory_context,
     turns_from_chat_history,
 )
@@ -527,7 +528,23 @@ def test_side_anchor_and_pin_with_same_source_are_only_included_once():
 
     all_content = "\n".join(message["content"] for message in result.messages)
     assert all_content.count("同一条完整锚点回答。") == 1
+    assert f"{SIDE_ANCHOR_LABEL}\n同一条完整锚点回答。" in result.messages[0]["content"]
     assert result.metrics.pinned_tokens > 0
+
+
+def test_side_marks_only_the_selected_answer_in_main_history():
+    earlier = turn(1, assistant_content="较早的另一份记录。")
+    selected = turn(2, assistant_content="用户点选的记录。")
+    result = build_memory_context(
+        base_request(mode="side", main_history=(earlier, selected), anchor_message=selected.assistant_message),
+        policy("side"),
+    )
+
+    assert [m["content"] for m in result.messages if m["role"] == "assistant"] == [
+        "较早的另一份记录。",
+        f"{SIDE_ANCHOR_LABEL}\n用户点选的记录。",
+    ]
+    assert selected.assistant_message.content == "用户点选的记录。"
 
 
 def test_personalization_disabled_excludes_profile_and_learning_events():

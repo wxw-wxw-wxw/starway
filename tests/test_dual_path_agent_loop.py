@@ -131,6 +131,7 @@ from agent.verifiers.sympy_step_verifier import (
 )
 from services.runtime_context_repository import (
     MainRuntimeContext,
+    RuntimeLearningProfile,
     RuntimeMessage,
     RuntimeRetrievalCandidates,
     RuntimeTurn,
@@ -403,6 +404,25 @@ def _runtime_context(
         overview=overview,
         retrieval_candidates=RuntimeRetrievalCandidates(),
         personalization_enabled=True,
+    )
+
+
+def _learning_profile(guidance_mode: str) -> RuntimeLearningProfile:
+    return RuntimeLearningProfile(
+        user_id=uuid4(),
+        education_stage=None,
+        grade_level=None,
+        primary_subject=None,
+        learning_goal="这条学习目标只用于验证画像隔离",
+        detail_level="standard",
+        guidance_mode=guidance_mode,
+        prefer_examples=True,
+        prefer_formulas=True,
+        prefer_visuals=False,
+        proactive_correction=True,
+        review_reminders=False,
+        personalization_enabled=True,
+        version=1,
     )
 
 
@@ -1824,6 +1844,40 @@ async def test_zero_tool_round_returns_candidate_and_prompt_carries_question() -
     assert _QUESTION in _joined_text(_solver_requests(harness)[0])
 
 
+@pytest.mark.parametrize(
+    ("guidance_mode", "personalization_enabled", "expected"),
+    [
+        ("hint_first", True, "先给一个具体可操作的解题提示"),
+        ("direct", True, "先给出结论，再解释关键步骤"),
+        ("hint_first", False, None),
+        ("unknown-guidance-mode", True, None),
+        (None, True, None),
+    ],
+)
+async def test_solver_sdk_receives_only_the_enabled_guidance_preference(
+    guidance_mode: str | None, personalization_enabled: bool, expected: str | None
+) -> None:
+    profile = _learning_profile(guidance_mode) if guidance_mode is not None else None
+    context = replace(
+        _runtime_context(profile=profile),
+        personalization_enabled=personalization_enabled,
+    )
+    harness = _harness(_scripted(_response(content=_json(_candidate_payload()))))
+    result = await _run(_loop(harness, mode="deep", context=context))
+    assert isinstance(result, AgentLoopCandidateResult)
+
+    text = _joined_text(_solver_requests(harness)[0])
+    if expected is None:
+        assert "【引导方式】" not in text
+    else:
+        assert text.count("【引导方式】") == 1
+        assert expected in text
+        assert "学生本轮明确提出的讲解要求优先于此偏好" in text
+    assert "【精简用户画像】" not in text
+    assert "这条学习目标只用于验证画像隔离" not in text
+    assert "unknown-guidance-mode" not in text
+
+
 async def test_update_state_values_really_enter_the_next_request() -> None:
     at_round_two: list[str] = []
 
@@ -2062,6 +2116,57 @@ async def test_calculate_business_failure_is_verified_then_feeds_next_round() ->
     # 失败判决不写成"成功"，也不重跑工具。
     assert harness.executor.stats().real_attempts == 1
     assert len(_solver_requests(harness)) == 2
+
+
+async def test_scope_failure_is_reused_across_calculation_batches() -> None:
+    verifier = SympyCalculationStepVerifier()
+    verified_expressions = []
+
+    class CountingVerifier:
+        async def verify(self, *, task, claimed_expression):
+            verified_expressions.append(task.expression)
+            return await verifier.verify(task=task, claimed_expression=claimed_expression)
+
+    original = {
+        "operation": "solve", "expression": "sqrt(x+6)", "right_expression": "x",
+        "variable": "x", "claimed_expression": "[3]", "requested_domain": "real",
+    }
+    squared = {**original, "expression": "x**2-x-6", "right_expression": "0", "claimed_expression": "[-2,3]"}
+    substitution = {"operation": "simplify", "expression": "sqrt(3+6)-3", "claimed_expression": "0"}
+    batches = ([original, squared], [substitution, original], [original, original])
+    mixed_evidence_id = None
+
+    async def handler(requests, kwargs):
+        nonlocal mixed_evidence_id
+        turn = len(requests)
+        text = _joined_text(requests[-1])
+        if turn == 2:
+            assert "1. solve：未能完成声明核对" in text
+            assert "scope_unproven" in text
+            assert "复核结果 [-2, 3]" in text
+        elif turn == 3:
+            assert "1. simplify：核对在声明范围内一致" in text
+            assert "2. solve：未能完成声明核对" in text
+            assert "本项沿用此前的范围核查反馈" in text
+            mixed_evidence_id = _evidence_id_from_text(text)
+            assert mixed_evidence_id is not None
+        elif turn == 4:
+            assert "代码：tool_calculation_scope_repeated" in text
+            assert "第 1、2 项" in text
+            assert "证据编号：无" in text
+            return _response(content=_json(_candidate_payload(
+                content="平方后得候选根 3 和 -2，代回原式，仅 3 成立。",
+                evidence_ids=[mixed_evidence_id],
+            )))
+        return _response(content=_json(_call_tool_payload(arguments={"tasks": batches[turn - 1]})))
+
+    harness = _harness(_scripted(handler), verifier=CountingVerifier())
+    result = await _run(_loop(harness))
+    assert isinstance(result, AgentLoopCandidateResult)
+    assert result.candidate.evidence_ids == [mixed_evidence_id]
+    assert verified_expressions == ["sqrt(x+6)", "x**2-x-6", "sqrt(3+6)-3"]
+    assert harness.budget.snapshot().tool_calls_started == 2
+    assert harness.executor.stats().evidence_count == 2
 
 
 # ---------------------------------------------------------------------------
@@ -2518,7 +2623,9 @@ async def test_loaded_skill_reaches_next_round_and_capacity_refusal_feeds_back()
             return _response(content=_json(_skill_load_payload("concept_explanation")))
         if index == 4:
             assert _ACCESS_DENIED_TEXT in text
-            assert "concept_explanation" not in text
+            denied_skill = skill_definition("concept_explanation")
+            assert f"策略：{denied_skill.skill_id}（版本 {denied_skill.version}）" not in text
+            assert denied_skill.rendered_text.splitlines()[0] not in text
             return _response(
                 content=_json(_candidate_payload(content="只用两份已加载的方法提示。"))
             )
@@ -2813,7 +2920,9 @@ def _simple_request(**overrides: object) -> RoleContextRequest:
     )
 
 
-async def _upgrade_handoff(harness: _Harness, simple_handler):
+async def _upgrade_handoff(
+    harness: _Harness, simple_handler, *, context: MainRuntimeContext | None = None
+):
     simple_client, simple_sdks = _simple_client(
         harness, {"simple_generator": simple_handler}
     )
@@ -2822,7 +2931,7 @@ async def _upgrade_handoff(harness: _Harness, simple_handler):
         selection=_math_simple_selection(mode="auto"),
         has_image=False,
         vision_state=None,
-        context_request=_simple_request(),
+        context_request=_simple_request(context=context),
         run_id=harness.run_id,
         budget=harness.budget,
         executor=harness.executor,
@@ -2838,11 +2947,18 @@ async def test_real_upgrade_handoff_enters_the_loop_on_the_same_ledger() -> None
         return _response(content=_json(_UPGRADE_PAYLOAD))
 
     async def solver_handler(requests, kwargs):
-        assert _QUESTION in _joined_text(requests[-1])
+        text = _joined_text(requests[-1])
+        assert _QUESTION in text
+        assert "先给一个具体可操作的解题提示" in text
+        assert "【精简用户画像】" not in text
         return _response(content=_json(_candidate_payload(content="升级后重新组织解法。")))
 
     harness = _harness({"solver": solver_handler})
-    outcome, simple_sdks = await _upgrade_handoff(harness, simple_handler)
+    outcome, simple_sdks = await _upgrade_handoff(
+        harness,
+        simple_handler,
+        context=_runtime_context(profile=_learning_profile("hint_first")),
+    )
     handoff = outcome.handoff
     assert handoff.budget is harness.budget
     assert handoff.executor is harness.executor
@@ -4807,7 +4923,7 @@ async def test_resume_feedback_material_reaches_the_next_real_request() -> None:
             _response(content=_json(_candidate_payload(content="结论：2+2=4。（第二版）"))),
         )
     )
-    loop = _loop(harness)
+    loop = _loop(harness, context=_runtime_context(profile=_learning_profile("direct")))
     await _run(loop)
     snapshot = loop.pending_check_snapshot()
     evidence_id = await _settled_tool_evidence(harness)
@@ -4821,6 +4937,7 @@ async def test_resume_feedback_material_reaches_the_next_real_request() -> None:
     )
     assert isinstance(result, AgentLoopCandidateResult)
     segment_request = _joined_text(_solver_requests(harness)[1])
+    assert "先给出结论，再解释关键步骤" in segment_request
     assert _REVISION_HEADER in segment_request
     assert _REVISION_CANDIDATE_HEADER in segment_request
     assert "结论：2+2=4。（第一版）" in segment_request

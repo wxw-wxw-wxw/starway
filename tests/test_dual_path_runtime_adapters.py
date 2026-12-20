@@ -169,13 +169,13 @@ def test_role_client_facades_share_run_resources_and_keep_real_role_versions() -
         for role in TEXT_ROLES
     )
     expected_versions = {
-        "classifier": ("classifier-prompt.1", "classifier-schema.1"),
+        "classifier": ("classifier-prompt.2", "classifier-schema.1"),
         "simple_generator": (
-            "simple-workflow-prompt.3",
+            "simple-workflow-prompt.5",
             "simple-workflow-schema.2",
         ),
-        "solver": ("agent-loop-prompt.2", "agent-loop-schema.2"),
-        "checker": ("checker-prompt.2", "checker-schema.2"),
+        "solver": ("agent-loop-prompt.5", "agent-loop-schema.2"),
+        "checker": ("checker-prompt.7", "checker-schema.2"),
     }
     client_views = {
         role: client.trusted_client_binding()  # type: ignore[attr-defined]

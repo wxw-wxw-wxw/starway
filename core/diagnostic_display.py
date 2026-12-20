@@ -7,6 +7,15 @@ from uuid import UUID
 
 DISPLAY_TIMEZONE = timezone(timedelta(hours=8))
 MAX_DISPLAY_INPUT_BYTES = 8192
+_VALIDATION_ERRORS = {
+    "invalid_json": "JSON语法不合法", "missing_field": "缺少必填字段", "unexpected_field": "包含额外字段",
+    "invalid_enum": "枚举或行动名称不合法", "invalid_type": "字段类型不符", "invalid_length": "长度或项数不符",
+    "schema_mismatch": "其他结构约束不符", "validator_error": "校验器未接纳输出",
+    "checker_approved_has_issues": "批准却携带具体问题", "checker_approved_has_clarification": "批准却携带补问",
+    "checker_not_checked": "未核查却批准或退回", "checker_revision_missing_issues": "退回却没有具体问题",
+    "checker_revision_has_clarification": "退回同时携带补问", "checker_clarification_missing": "缺少补问内容",
+    "checker_clarification_has_issues": "补问同时携带具体问题",
+}
 _ROLES = {"classifier": "分类器", "simple_generator": "简化生成器", "solver": "求解器", "checker": "核查器", "system": "系统"}
 _STAGES = {
     "classifying": "分类", "generating_candidate": "候选生成", "checking": "核查",
@@ -18,6 +27,9 @@ _STAGES = {
 _STATUSES = {"started": "开始", "succeeded": "阶段结束", "failed": "失败", "skipped": "跳过", "not_run": "未执行"}
 _FAILURES = {
     "unclassified": "尚未分类的错误", "model_output_truncated": "模型输出被截断",
+    "evidence_reference_invalid": "候选引用了本次未授权的证据编号",
+    "upgrade_path_unavailable": "简化路径升级入口不可用",
+    "calculation_tool_failed": "数学核查未取得可用证据",
     "model_output_invalid": "模型输出未通过结构校验", "model_output_refused": "模型拒绝回答",
     "model_output_empty": "模型未返回正文", "model_output_shape_invalid": "模型响应形状异常",
     "model_output_finish_unknown": "模型结束原因未知", "model_attempt_timeout": "单次模型调用超时",
@@ -92,6 +104,24 @@ def _render_answer(payload: dict) -> str:
     header = _header(payload, "AI", payload.get("timestamp"))
     elapsed = "累计 " + _seconds(payload.get("elapsed_ms"))
     event = payload.get("event")
+    if event == "calculation_failure":
+        reasons = {"input_rejected": "输入不符合受限契约", "execution_failed": "安全计算未完成",
+                   "scope_unproven": "请求范围未能完整证明", "variable_ambiguous": "核查变量不唯一",
+                   "verification_incomplete": "声明核查未完成"}
+        operations = {"simplify": "化简", "differentiate": "求导", "integrate": "积分",
+                      "definite_integral": "定积分", "limit": "极限", "solve": "解方程"}
+        lines = [f"{header} | 计算核查未完成（不等于已证明答案错误） | {elapsed}"]
+        items = payload.get("items")
+        if type(items) is list:
+            for item in items[:16]:
+                if type(item) is not dict:
+                    continue
+                operation, reason = item.get("operation"), item.get("reason")
+                if type(operation) is str and operation in operations and type(reason) is str and reason in reasons:
+                    lines.append(f"  第 {_count(item.get('index'))} 项：{operations[operation]} · {reasons[reason]} ({reason})")
+        if payload.get("replayed") is True:
+            lines.append("  本次为既有结果复用，不是再次计算")
+        return "\n".join(lines)
     if event == "dual_path_stage":
         suffix = "（不代表核查通过）" if payload.get("stage") == "checking" and payload.get("status") == "succeeded" else ""
         return f"{header} | #{_count(payload.get('seq'))} {_stage(payload)}{suffix} | {elapsed}"
@@ -113,6 +143,12 @@ def _render_answer(payload: dict) -> str:
                 lines.append(f"  尝试 {index}：{_label(_ROLES, attempt.get('role'))}/{_label(_ATTEMPTS, attempt.get('attempt_kind'))}"
                              f" · {_label(_FINISH, attempt.get('finish_label'))} · {_seconds(attempt.get('duration_ms'))}"
                              f" · 结算 {amount} token（{source}，非整轮总量/账单）")
+                validation = attempt.get("validation_errors")
+                if type(validation) is list:
+                    labels = [_VALIDATION_ERRORS[code] for code in validation[:8]
+                              if type(code) is str and code in _VALIDATION_ERRORS]
+                    if labels:
+                        lines.append("    结构校验：" + "；".join(labels))
         if payload.get("attempts_truncated") is True or payload.get("truncated") is True:
             lines.append("  注意：诊断记录有截断，以上并非完整记录")
         lines.append(f"  定位：run_id={_id(payload.get('run_id'))} request_id={_id(payload.get('request_id'))}")

@@ -21,6 +21,9 @@ from services.token_budget import (
 )
 
 
+SIDE_ANCHOR_LABEL = "【本次追问锚点（用户点选）】"
+
+
 @dataclass(frozen=True)
 class ContextMessage:
     """可用于旧 AgentState 历史的通用消息 DTO。"""
@@ -277,17 +280,29 @@ def _assemble_messages(
         pin_message_id,
         pin_version,
     )
-    anchor_is_pin = _same_identity(
-        request.anchor_message,
-        pin_message_id,
-        pin_version,
+    anchor = request.anchor_message
+    anchor_id = _message_id(anchor)
+    anchor_version = _message_version(anchor)
+    anchor_content = _message_content(anchor)
+    anchor_turn = next(
+        (turn for turn in reversed(main_history) if _same_identity(
+            _turn_assistant_message(turn), anchor_id, anchor_version,
+        )),
+        None,
     )
+    anchor_is_pin = (
+        pin is not None
+        and _same_identity(anchor, pin_message_id, pin_version)
+        and anchor_content == pin.message_content
+    )
+    anchor_prefix = f"{SIDE_ANCHOR_LABEL}\n" if request.mode == "side" else ""
     pin_in_history = main_contains_pin or side_contains_pin
 
     if pin is not None and not pin_in_history:
+        pin_anchor_prefix = anchor_prefix if anchor_is_pin and anchor_turn is None else ""
         pin_section = (
             "【当前会话固定记忆；完整保留】\n"
-            f"{pin.message_content}"
+            f"{pin_anchor_prefix}{pin.message_content}"
         )
         system_sections.append(pin_section)
         component_tokens["pinned"] = estimate_text_tokens(pin_section)
@@ -325,12 +340,8 @@ def _assemble_messages(
     )
     if pin_message_id:
         included_message_identities.add((pin_message_id, pin_version))
-    if request.anchor_message is not None:
-        anchor_id = _message_id(request.anchor_message)
-        if anchor_id:
-            included_message_identities.add(
-                (anchor_id, _message_version(request.anchor_message))
-            )
+    if anchor_id:
+        included_message_identities.add((anchor_id, anchor_version))
 
     candidate_sections: list[str] = []
     seen_candidate_sources: set[tuple[str, int | None]] = set()
@@ -409,6 +420,8 @@ def _assemble_messages(
         pair = _turn_to_messages(turn)
         if pair is None:
             continue
+        if turn is anchor_turn:
+            pair[1]["content"] = f"{anchor_prefix}{pair[1]['content']}"
         messages.extend(pair)
         recent_history_tokens += sum(
             estimate_message_tokens(item["content"])
@@ -421,24 +434,10 @@ def _assemble_messages(
                 - estimate_message_tokens(request.pin.message_content),
             )
 
-    anchor_is_in_main_history = _history_contains_message(
-        selected_main,
-        _message_id(request.anchor_message),
-        _message_version(request.anchor_message),
-    )
-    if (
-        request.anchor_message is not None
-        and not anchor_is_in_main_history
-        and not anchor_is_pin
-    ):
-        anchor_content = _message_content(request.anchor_message)
-        if anchor_content:
-            messages.append(
-                {"role": "assistant", "content": anchor_content}
-            )
-            component_tokens["anchor"] = estimate_message_tokens(
-                anchor_content
-            )
+    if anchor_content and anchor_turn is None and not anchor_is_pin:
+        labeled_anchor = f"{anchor_prefix}{anchor_content}"
+        messages.append({"role": "assistant", "content": labeled_anchor})
+        component_tokens["anchor"] = estimate_message_tokens(labeled_anchor)
 
     for turn in selected_side:
         pair = _side_turn_to_messages(turn)
@@ -583,20 +582,6 @@ def _format_profile(profile: RuntimeLearningProfile) -> str:
     if preferences:
         lines.append(f"- 偏好：{'、'.join(preferences)}")
     return "\n".join(lines) if len(lines) > 1 else ""
-
-
-def _history_contains_message(
-    history: Sequence[Any],
-    message_id: str | None,
-    version: int | None,
-) -> bool:
-    if not message_id:
-        return False
-    for turn in history:
-        for message in _turn_messages(turn):
-            if _same_identity(message, message_id, version):
-                return True
-    return False
 
 
 def _history_contains_known_pin_version(

@@ -292,6 +292,30 @@ class AnswerDiagnostics:
         except Exception:
             return False, "unclassified"
 
+    def record_calculation_failures(self, *, role: object, sequence: object,
+                                    items: object, replayed: object) -> None:
+        """Only closed scalar facts; no expressions, answers, or exception text."""
+        from agent.calculation_contract import CALCULATION_FAILURE_MESSAGES
+        operations = {"simplify", "differentiate", "integrate", "definite_integral", "limit", "solve"}
+        if (type(role) is not str or role not in {"solver", "checker"}
+            or type(sequence) is not int or sequence < 1 or type(replayed) is not bool
+            or type(items) is not tuple or not 1 <= len(items) <= 16):
+            return
+        rows = []
+        seen = set()
+        for item in items:
+            if type(item) is not tuple or len(item) != 3:
+                return
+            index, operation, reason = item
+            if (type(index) is not int or not 1 <= index <= 16 or index in seen
+                or type(operation) is not str or operation not in operations
+                or type(reason) is not str or reason not in CALCULATION_FAILURE_MESSAGES):
+                return
+            seen.add(index)
+            rows.append({"index": index, "operation": operation, "reason": reason})
+        self._emit("calculation_failure", role=role, sequence=sequence,
+                   replayed=replayed, items=rows)
+
     @classmethod
     def _safe_attempt(cls, record: object) -> dict[str, object]:
         from agent.dual_path.model_client import ModelCallRecord
@@ -348,6 +372,13 @@ class AnswerDiagnostics:
             "duration_ms": duration_ms, "charged_tokens": charged_tokens,
             "charge_source": charge_source, "is_estimated": is_estimated,
         }
+        from agent.dual_path.model_client import STRUCTURED_VALIDATION_ERROR_MESSAGES
+        validation = getattr(record, "validation_errors", ())
+        if (type(validation) is not tuple or len(validation) > 8
+            or any(type(code) is not str or code not in STRUCTURED_VALIDATION_ERROR_MESSAGES for code in validation)):
+            invalid.append("validation_errors")
+        elif validation:
+            safe["validation_errors"] = list(validation)
         if invalid:
             safe["invalid_fields"] = invalid
         return safe
@@ -358,6 +389,19 @@ class AnswerDiagnostics:
             return
         self._failure_recorded = True
         is_model_error, code = self._known_model_client_failure(error)
+        is_domain_error = False
+        if not is_model_error:
+            # Domain validation is not a model transport failure. Only typed,
+            # fixed codes are observable; never serialize the exception text.
+            try:
+                from agent.dual_path.simple_workflow import SimpleWorkflowError
+                domain_code = getattr(error, "code", None)
+                if isinstance(error, SimpleWorkflowError) and type(domain_code) is str and domain_code in {
+                    "evidence_reference_invalid", "upgrade_path_unavailable", "calculation_tool_failed",
+                }:
+                    is_domain_error, code = True, domain_code
+            except Exception:
+                pass
         available = False
         count: int | None = None
         attempts: list[dict[str, object]] = []
@@ -380,7 +424,8 @@ class AnswerDiagnostics:
         last_model = self._last_model_stage or (None, None, None)
         self._emit(
             "dual_path_failure",
-            failure_kind="model_client_error" if is_model_error else "other_error",
+            failure_kind=("model_client_error" if is_model_error else
+                          "domain_error" if is_domain_error else "other_error"),
             failure_code=code,
             last_observed_role=last[0], last_observed_stage=last[1],
             last_observed_status=last[2], records_scope="failed_operation",

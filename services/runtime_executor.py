@@ -579,7 +579,8 @@ class RuntimeWorkflowExecutor:
             _observer=(
                 None if diagnostics is None
                 else diagnostics.record_dual_path_stage
-            )
+            ),
+            _calculation_observer=(None if diagnostics is None else getattr(diagnostics, "record_calculation_failures", None)),
         )
 
         if request_session is not None:

@@ -55,6 +55,7 @@ from agent.dual_path.context_builder import (
     RoleContextRequest,
     RoleContextResult,
     build_role_context,
+    with_answer_guidance,
 )
 from agent.dual_path.context_state import RunWorkingState, WorkingStateSnapshot
 from agent.dual_path.model_client import (
@@ -102,9 +103,12 @@ _DUPLICATE_CODE = "action_rejected_duplicate"
 _DUPLICATE_EXPLANATION = "该调用与已反馈的确定性错误相同，请更换合法参数或方法。"
 
 # 判定表第 4 行：无编号的确定性拒绝，首次反馈并登记同规范键。
-_DETERMINISTIC_REJECTION_CODES: frozenset[str] = frozenset(
-    {"tool_arguments_invalid", "tool_access_denied", "tool_not_allowed"}
-)
+_DETERMINISTIC_REJECTION_CODES: frozenset[str] = frozenset({
+    "tool_arguments_invalid",
+    "tool_calculation_scope_repeated",
+    "tool_access_denied",
+    "tool_not_allowed",
+})
 # 判定表第 1～3 行：不论是否带编号一律终止，不被编号抵扣。
 _TERMINAL_CODES: frozenset[str] = frozenset(
     {
@@ -941,7 +945,9 @@ class AgentLoop:
         self._budget = budget
         self._executor = executor
         self._model_client = model_client
-        self._json_requirement = _JSON_REQUIREMENTS[mode]
+        self._json_requirement = with_answer_guidance(
+            _JSON_REQUIREMENTS[mode], frozen_request.context
+        )
         self._upgrade_materials = upgrade_materials
         self._call_records = call_records
         # 恢复更新在构造期就已重建为独立副本：run() 只提交这一份，不读调用方容器。

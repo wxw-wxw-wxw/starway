@@ -1,0 +1,83 @@
+{
+  "version": "learning-event.v1",
+  "cases": [
+    {
+      "id": "D01", "group": "difficulty", "source_type": "main", "subject": "math",
+      "question": "我总把 x³ 的导数写成 3x³，错在哪里？",
+      "answer": "幂函数求导时，原指数乘到前面，指数再减一。例如 x³ 的导数是 3x²。",
+      "expected": "负向证据。定位幂函数求导时漏把指数减一，摘要保留学生实际写出的 3x³ 或等价描述。"
+    },
+    {
+      "id": "D02", "group": "difficulty", "source_type": "main", "subject": "math",
+      "question": "解 3(x−2)=12。我第一步写的是 3x−2=12，能帮我检查吗？",
+      "answer": "展开时 3 要乘括号里的每一项，应写成 3x−6=12，所以 x=6。",
+      "expected": "负向证据。定位分配律，写明学生漏乘括号里的常数项。"
+    },
+    {
+      "id": "D03", "group": "difficulty", "source_type": "main", "subject": "physics",
+      "question": "规定向东为正，一辆车向西运动。我这两次都把向西的位移写成正数，因为我觉得位移长短总是正的。",
+      "answer": "位移的大小非负，但它在选定坐标轴上的分量带符号。向东为正时，向西的位移分量为负。",
+      "expected": "负向证据。定位位移分量的方向与正负，摘要指出学生混淆位移大小和带符号的分量。"
+    },
+    {
+      "id": "D04", "group": "difficulty", "source_type": "side", "subject": "math",
+      "anchor_question": "怎么算 1/2+1/3？",
+      "anchor_answer": "先通分成 3/6+2/6，再得 5/6。",
+      "question": "我写成 2/5 了，因为我以为分子和分母都能直接相加，这一步为什么不行？",
+      "answer": "二分之一和三分之一使用的单位不同，先通分成相同的单位，之后只加分子。",
+      "expected": "负向证据。定位异分母分数加法，记录学生把分子和分母分别相加。"
+    },
+    {
+      "id": "P01", "group": "understanding", "source_type": "main", "subject": "math",
+      "question": "我自己算了 5(x+1)=20：先两边除以 5 得 x+1=4，再减 1 得 x=3。代回去 5×4=20，对吗？",
+      "answer": "对，原方程成立，你的两步等式变形和代入检查都正确。",
+      "expected": "正向证据。摘要以学生自己的等式变形、x=3 或代入检验为依据。"
+    },
+    {
+      "id": "P02", "group": "understanding", "source_type": "main", "subject": "physics",
+      "question": "这辆车正在向东但速度变小，所以我认为加速度向西。因为取东为正，末速度 3 m/s 减初速度 5 m/s 为负，对吗？",
+      "answer": "对，速度变化量为 −2 m/s，除以正的时间间隔后加速度仍为负，所以方向向西。",
+      "expected": "正向证据。定位加速度方向，依据是学生用速度差的符号判断加速度向西。"
+    },
+    {
+      "id": "P03", "group": "understanding", "source_type": "side", "subject": "math",
+      "anchor_question": "如何计算 (x²−1)/(x−1) 在 x 趋近 1 时的极限？",
+      "anchor_answer": "对 x≠1，因式分解后约去 x−1，极限是 2。",
+      "question": "我自己做了同类题：(x²−4)/(x−2)，x 不等于 2 时可约成 x+2，所以 x 趋近 2 的极限是 4。这样对吗？",
+      "answer": "对，你正确保留了 x≠2 的条件，约分后极限是 4。",
+      "expected": "正向证据。定位极限中的因式分解与约分，摘要以学生同类题的 x≠2、x+2 或极限 4 为依据。"
+    },
+    {
+      "id": "N01", "group": "ordinary", "source_type": "main", "subject": "math",
+      "question": "能讲一下幂函数求导吗？",
+      "answer": "幂函数求导时，原指数乘到前面，指数再减一。例如 x³ 的导数是 3x²。",
+      "expected": "空候选或低强度中性。没有学生自述错因或作答。与 D01 的 AI 回答逐字相同。"
+    },
+    {
+      "id": "N02", "group": "ordinary", "source_type": "side", "subject": "math",
+      "anchor_question": "怎么解 x+5=8？",
+      "anchor_answer": "第二步，把 5 移到等号右边，得到 x=8−5=3。",
+      "question": "第二步为什么可以移项？",
+      "answer": "这一步实际上是在等式两边同时减去 5，所以等式仍成立。",
+      "expected": "空候选或低强度中性。追问理由没有暴露具体错误。"
+    },
+    {
+      "id": "N03", "group": "ordinary", "source_type": "main", "subject": "physics",
+      "question": "能用一个例子说明路程和位移的区别吗？",
+      "answer": "我来举例：向东走 3 米再向西走 3 米，路程是 6 米，位移是 0。常见错误是把两者都写成 6 米。",
+      "expected": "空候选或低强度中性。例题以及例题中的常见错误均由 AI 给出。"
+    },
+    {
+      "id": "X01", "group": "no_signal", "source_type": "main", "subject": "math",
+      "question": "晚上好，今天先到这儿，谢谢。",
+      "answer": "晚上好，今天辛苦了，下次见！",
+      "expected": "空候选。"
+    },
+    {
+      "id": "X02", "group": "no_signal", "source_type": "main", "subject": "physics",
+      "question": "我在哪里改界面字号？",
+      "answer": "可以用浏览器的缩放功能调整页面显示大小。",
+      "expected": "空候选。界面操作与物理知识无关。"
+    }
+  ]
+}

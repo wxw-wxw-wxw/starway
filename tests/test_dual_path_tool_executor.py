@@ -572,6 +572,52 @@ async def test_calculate_mixed_batch_is_unified_error_result() -> None:
 
 
 @pytest.mark.asyncio
+async def test_calculate_scope_failure_allows_a_different_requested_domain() -> None:
+    executor = _executor()
+    task = {
+        "operation": "simplify", "expression": "x/x", "variable": "x",
+        "claimed_expression": "1", "requested_domain": "real",
+    }
+    wide = await executor.execute(_intent("calculate", {"tasks": [task]}), purpose="work")
+    assert wide.status == "error"
+    assert "scope_unproven" in (wide.excerpt or "")
+
+    restricted = await executor.execute(
+        _intent("calculate", {"tasks": [{**task, "requested_domain": "nonzero"}]}),
+        purpose="work",
+    )
+    assert restricted.status == "ok"
+    evidence = await executor.read_evidence(restricted.evidence_id or "")
+    result = json.loads(evidence.payload_json)["items"][0]
+    assert result["matched"] is True
+    assert result["verified_domain"] == "nonzero"
+    assert executor.stats().real_attempts == 2
+
+
+@pytest.mark.asyncio
+async def test_solver_scope_rejection_does_not_replace_checker_evidence() -> None:
+    executor = _executor()
+    scope_failure = {
+        "operation": "simplify", "expression": "x/x", "variable": "x",
+        "claimed_expression": "1", "requested_domain": "real",
+    }
+    mixed = _intent("calculate", {"tasks": [scope_failure, {"operation": "simplify", "expression": "2+2"}]})
+    assert (await executor.execute(mixed, purpose="work")).evidence_id is not None
+
+    single = _intent("calculate", {"tasks": [scope_failure]})
+    repeated = await executor.execute(single, purpose="work")
+    assert repeated.code == "tool_calculation_scope_repeated"
+    assert repeated.evidence_id is None
+    assert executor.stats().real_attempts == 1
+
+    verification = await executor.execute(single, purpose="verification")
+    assert verification.code == "tool_execution_failed"
+    evidence = await executor.read_evidence(verification.evidence_id or "")
+    assert json.loads(evidence.payload_json)["items"][0]["succeeded"] is False
+    assert executor.stats().real_attempts == 2
+
+
+@pytest.mark.asyncio
 async def test_calculate_timeout_is_deterministic_without_restart() -> None:
     class _SlowVerifier:
         def __init__(self) -> None:
@@ -1995,6 +2041,7 @@ def test_tool_modules_have_no_environment_logging_or_write_imports() -> None:
             "agent.dual_path.tool_types",
                 "agent.dual_path.usage",
             "agent.schemas",
+            "agent.calculation_contract",  # Fixed vocabulary only; no IO imports.
             "agent.tools.safe_sympy",
             "agent.tools.calculation_domain",
             "agent.verifiers.base",
@@ -2016,6 +2063,7 @@ def test_tool_modules_have_no_environment_logging_or_write_imports() -> None:
             "uuid",
             "pydantic",
             "agent.dual_path.budget",
+            "agent.calculation_contract",
             "agent.dual_path.image_observation",
             "agent.dual_path.skills",
             "agent.dual_path.tool_adapters",
@@ -2042,6 +2090,7 @@ def test_tool_modules_have_no_environment_logging_or_write_imports() -> None:
             "__future__",
             "collections.abc",
             "dataclasses",
+            "re",
             "typing",
             "uuid",
             "agent.dual_path.budget",

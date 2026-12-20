@@ -13,6 +13,7 @@ from contracts.memory import (  # 构造旁路检索结果与复习公开摘录�
 )
 from core.runtime_config import AgentRuntimeMemorySettings
 from contracts.agent_runtime import AgentRuntimeRequest
+from services.memory_context_builder import SIDE_ANCHOR_LABEL
 from services.runtime_context_repository import (
     RuntimeLearningProfile,
     RuntimeMessage,
@@ -378,6 +379,7 @@ async def test_side_workflow_injects_review_public_anchor_into_anchor_slot():
     assert "【复习第 2 题的公开题目】\n解方程 3x - 4 = 11。" in combined
     assert "【学生当时的作答】\nx = 5" in combined
     assert "【当时的公开反馈】\n结果正确，注意写出移项依据。" in combined
+    assert messages[1]["content"].startswith(f"{SIDE_ANCHOR_LABEL}\n【复习第 2 题的公开题目】")
     # 锚点身份不变：同一条公开反馈只出现一次，且原始锚点对象未被改写。
     assert combined.count("【当时的公开反馈】") == 1
     assert context.anchor_message is original_anchor

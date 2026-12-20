@@ -23,6 +23,7 @@ from agent.dual_path.agent_loop_prompt import (
     build_agent_loop_json_requirement,
 )
 from agent.dual_path.model_config import CallVersionMetadata
+from agent.dual_path.tool_types import LoadSkillArguments, ObserveImageArguments
 from agent.dual_path.types import (
     RequestClarificationAction,
     SubmitCandidateAction,
@@ -74,8 +75,8 @@ def _enum_values_in(node: object) -> set[str]:
 
 
 def test_version_constants_are_the_frozen_identifiers() -> None:
-    # 表达偏好进入模型消息后正文变化：Prompt 版本如实递增，schema 未变。
-    assert AGENT_LOOP_PROMPT_VERSION == "agent-loop-prompt.2"
+    # Solver 提示补充核查未完成后的处理，动作 schema 未变。
+    assert AGENT_LOOP_PROMPT_VERSION == "agent-loop-prompt.5"
     assert AGENT_LOOP_SCHEMA_VERSION == "agent-loop-schema.2"
     for value in (AGENT_LOOP_PROMPT_VERSION, AGENT_LOOP_SCHEMA_VERSION):
         assert _IDENTIFIER_PATTERN.fullmatch(value)
@@ -84,7 +85,7 @@ def test_version_constants_are_the_frozen_identifiers() -> None:
         prompt_version=AGENT_LOOP_PROMPT_VERSION,
         schema_version=AGENT_LOOP_SCHEMA_VERSION,
     )
-    assert metadata.prompt_version == "agent-loop-prompt.2"
+    assert metadata.prompt_version == "agent-loop-prompt.5"
     assert metadata.schema_version == "agent-loop-schema.2"
 
 
@@ -132,6 +133,9 @@ def test_system_prompt_states_fixed_policy_and_boundary_rules() -> None:
     # 重复保护：同一确定性错误再次提出会被程序在执行前拦截。
     assert "action_rejected_duplicate" in text
     assert "不要重复同一调用" in text
+    assert "`scope_unproven`" in text
+    assert "不要把同一条未完成核查的声明换个批次重试" in text
+    assert "推导和必要的局部核对已足够回答题目时，下一轮提交候选" in text
     # 候选边界：提交不是发布、不表示已通过核查。
     assert "提交候选不是发布" in text
     assert "不要在正文中宣称" in text
@@ -141,6 +145,17 @@ def test_system_prompt_states_fixed_policy_and_boundary_rules() -> None:
     assert "可以直接当作事实" not in text
     assert "跳过核查" not in text
     assert "自动通过" not in text
+
+
+def test_tool_parameter_guidance_covers_the_strict_image_and_skill_contracts() -> None:
+    guidance = AGENT_LOOP_SYSTEM_PROMPT.split("【工具参数】", 1)[1].split("【", 1)[0]
+    image, skill = guidance.strip().split("\n- `load_skill`", 1)
+    assert "`observe_image`" in image
+    assert "单张图也用数组" in image
+    assert all(f"`{field}`" in image for field in ObserveImageArguments.model_fields)
+    schema = LoadSkillArguments.model_json_schema()["properties"]
+    assert all(f"`{field}`" in skill for field in schema)
+    assert all(f"`{skill_id}`" in skill for skill_id in schema["skill_id"]["enum"])
 
 
 def test_actual_json_requirement_contains_shared_math_contract() -> None:

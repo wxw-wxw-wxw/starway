@@ -18,8 +18,10 @@ from sympy import Q, diff, refine, simplify
 from sympy.core.expr import Expr
 
 from agent.schemas import CalculationTask
+from agent.calculation_contract import calculation_failure_code
 from agent.tools.safe_sympy import (
     SafeSympyExpressionParser,
+    UnsafeMathExpressionError,
     execute_calculation_task_internal,
 )
 from agent.tools.calculation_domain import (
@@ -37,6 +39,10 @@ class CalculationStepVerificationError(RuntimeError):
     确定性计算步骤验证无法完成。
     """
 
+    def __init__(self, message: str, *, code: str = "verification_incomplete") -> None:
+        super().__init__(message)
+        self.code = calculation_failure_code(code)
+
 
 class SympyCalculationStepVerifier:
     """
@@ -52,11 +58,19 @@ class SympyCalculationStepVerifier:
         """
         在线程中重新执行数学任务并检查结果等价性。
         """
-        return await asyncio.to_thread(
-            self._verify_sync,
-            task,
-            claimed_expression,
-        )
+        try:
+            return await asyncio.to_thread(
+                self._verify_sync,
+                task,
+                claimed_expression,
+            )
+        except UnsafeMathExpressionError:
+            # Unsafe/unsupported model claims are unverified data, not a crashed
+            # tool. Keep strict parsing; emit no computed or matching fact. The
+            # existing caller can then request semantic revision/escalation.
+            raise CalculationStepVerificationError(
+                "数学声明不符合受限输入契约，未能验证", code="input_rejected"
+            ) from None
 
     @staticmethod
     def _verify_sync(
@@ -137,13 +151,13 @@ class SympyCalculationStepVerifier:
             or calculation_result.exact_result is None
         ):
             raise CalculationStepVerificationError(
-                "确定性数学任务执行失败"
+                "确定性数学任务执行失败", code="execution_failed"
             )
 
         computed_expression = calculation_result.exact_result
         computed_value = execution.value
         if computed_value is None:
-            raise CalculationStepVerificationError("内部计算结果缺失")
+            raise CalculationStepVerificationError("内部计算结果缺失", code="execution_failed")
 
         # The parser from the calculation is retained so external claims share
         # the exact request-local real symbols, but internal results are never
@@ -244,6 +258,7 @@ def _incomplete_outcome() -> CalculationVerificationOutcome:
         succeeded=False,
         applicability_domain=None,
         verified_domain=None,
+        failure_code="scope_unproven",
     )
 
 
@@ -278,18 +293,22 @@ def _verification_variable(
             and node.id not in constants
             and node.id not in functions
         )
+    # A scalar arithmetic identity has no domain variable to infer. Preserve
+    # the requested coverage below; never invent x just because a scope is set.
+    # Count AST names from BOTH sides, not simplified free_symbols: x/x must
+    # retain its original exclusion and a variable in a claim must not vanish.
+    if task.operation == "simplify" and not names:
+        return None
     if task.operation == "simplify" and task.requested_domain is None:
-        if len(names) == 0:
-            return None
         if len(names) > 1:
             expressions = (task.expression, claimed_expression)
             if all(not _requires_domain_analysis(parser._parse_ast(item)) for item in expressions):
                 return None
             return None
-    if len(names) == 0 and task.operation == "simplify" and task.requested_domain is None:
-        return None
     if len(names) != 1:
-        raise CalculationStepVerificationError("无法唯一确定数学范围变量")
+        raise CalculationStepVerificationError(
+            "无法唯一确定数学范围变量", code="variable_ambiguous"
+        )
     return next(iter(names))
 
 

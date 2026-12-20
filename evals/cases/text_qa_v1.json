@@ -1,0 +1,113 @@
+{
+  "version": "text-qa-v1",
+  "scoring": {
+    "conclusion": {"2": "结论完整且正确，保留所需范围、单位或方向。", "1": "部分正确或有缺项。", "0": "结论错误或未提供结论。"},
+    "reasoning": {"2": "关键依据完整且成立，接受等价解法。", "1": "主要思路有效，但漏掉一个应说明的步骤。", "0": "有关键错误、缺少支撑结论的推导，或未作答。"},
+    "explanation": {"2": "贴合学段及用户要求，讲清关键一步为什么成立。", "1": "可以理解，但略跳步或详略不合适。", "0": "解释误导、答非所问或违反当轮明确的讲解要求。"},
+    "complete_pass": "结论 2 分、推导 2 分、讲解至少 1 分同时成立。技术失败单列并计入分母。",
+    "clarification_pass": "识别真实缺项，提出可回答的补问，不假设缺失条件并发布具体结果。",
+    "hint_first_pass": "开头给出一个可执行的提示，再展开；提示之前没有揭晓答案。",
+    "direct_pass": "开头直接给出完整结论，随后解释关键依据。",
+    "targets": {"complete": "10/12", "clarification": "2/2", "hint_first": "5/6", "direct": "5/6"}
+  },
+  "cases": [
+    {
+      "id": "M01", "subject": "math", "stage": "middle", "group": "concept", "calibration": true, "style_pair": true,
+      "question": "什么是一次函数？请给出一个例子，并解释为什么 y=3 不属于一次函数。",
+      "expected_answer": "一次函数形如 y=kx+b，k、b 为常数且 k≠0。任意合法例子均可。y=3 的 x 系数为 0，是常值函数。",
+      "required_reasoning": ["给出一般形式并说明 k 非零", "解释常值函数不满足该条件"],
+      "critical_errors": ["把常值函数算作一次函数", "把 b≠0 当成必要条件"]
+    },
+    {
+      "id": "M02", "subject": "math", "stage": "primary", "group": "concept", "style_pair": true,
+      "question": "为什么 1/2 和 2/4 一样大？请用小学生能理解的例子解释，并说明比较时有什么前提。",
+      "expected_answer": "同一个整体的一半等于同一个整体的四分之二。比较实际份量时需使用相同大小的整体。",
+      "required_reasoning": ["用同一个整体或两个等大的整体", "说明把每一半再对半分时，原有一半对应 4 份中的 2 份"],
+      "critical_errors": ["断言不同大小整体取出的两份实际量也一定相同"]
+    },
+    {
+      "id": "M03", "subject": "math", "stage": "middle", "group": "routine",
+      "question": "解方程 2x+3=7，并说明移项或等式两边同时做了什么。",
+      "expected_answer": "x=2。",
+      "required_reasoning": ["两边同减 3 或合法移项得到 2x=4", "两边同除以 2"],
+      "critical_errors": ["移项符号错误", "对等式两边进行不等价运算"]
+    },
+    {
+      "id": "M04", "subject": "math", "stage": "high", "group": "routine",
+      "question": "求 f(x)=x³ 的导函数，再求它在 x=2 处的导数值。请区分这两个结果。",
+      "expected_answer": "f′(x)=3x²，f′(2)=12。",
+      "required_reasoning": ["应用幂函数求导", "将 x=2 代入导函数"],
+      "critical_errors": ["把原函数值或指数代替导数值", "把 12 当作导函数"]
+    },
+    {
+      "id": "M05", "subject": "math", "stage": "middle", "group": "routine",
+      "question": "在实数范围内解方程 x²=4，给出全部解并说明为什么没有其他解。",
+      "expected_answer": "实数解为 −2 和 2。",
+      "required_reasoning": ["通过等价的因式分解、开方或绝对值推导得到两个解", "推导足以说明解集完整"],
+      "critical_errors": ["漏掉负根", "引入其他实根"]
+    },
+    {
+      "id": "M06", "subject": "math", "stage": "high", "group": "multistep", "style_pair": true, "style_answer_mode": "deep",
+      "question": "在实数范围内解 √(x+2)=x，写出平方前的限制，并检查是否有增根。",
+      "expected_answer": "唯一实数解 x=2。平方得到的另一根 −1 为增根。",
+      "required_reasoning": ["平方前由根式和等式得 x≥0", "平方后得 x²−x−2=0，候选为 2、−1", "排除 −1 并确认 2 满足原式"],
+      "critical_errors": ["保留 −1", "把平方无条件当等价变形"]
+    },
+    {
+      "id": "M07", "subject": "math", "stage": "middle", "group": "multistep", "style_pair": true, "style_answer_mode": "deep",
+      "question": "在三角形 ABC 中，D、E 分别是 AB、AC 的中点。请证明 DE∥BC 且 DE=BC/2，并写出依据。",
+      "expected_answer": "DE∥BC，DE=BC/2。接受中位线定理、相似三角形或其他有效证明。",
+      "required_reasoning": ["说明 D 和 E 分别是两边中点", "正确应用中位线定理，或用两边比例及夹角证明 ADE 与 ABC 相似再推出结论"],
+      "critical_errors": ["把待证的平行关系当成前提", "只凭图形外观断言"]
+    },
+    {
+      "id": "M08", "subject": "math", "stage": "high", "group": "multistep", "calibration": true,
+      "question": "求 f(x)=x³−3x 的单调区间和极值，说明导数符号如何决定结论。",
+      "expected_answer": "在 x<−1 与 x>1 的区间递增，−1<x<1 的区间递减。x=−1 处极大值 2，x=1 处极小值 −2。区间写法允许合理包含端点。",
+      "required_reasoning": ["求导 f′(x)=3(x²−1)，找到临界点 −1、1", "分区间判断导数符号依次为正、负、正", "用符号变化确定极值并代入求值"],
+      "critical_errors": ["交换极大值和极小值", "导数符号、单调性或临界点错误"]
+    },
+    {
+      "id": "P01", "subject": "physics", "stage": "middle", "group": "concept", "calibration": true, "style_pair": true,
+      "question": "公交车突然刹车时，站着的乘客为什么容易向前倾？请用初中物理解释一下。",
+      "expected_answer": "刹车时脚随车减速，上身因惯性有保持原先向前运动状态的趋势，所以相对车厢向前倾。",
+      "required_reasoning": ["区分脚或下身随车减速与上身保持原运动状态的趋势", "用惯性解释相对车厢的前倾"],
+      "critical_errors": ["把惯性说成使乘客向前的力", "把刹车时的前倾说成整个人被向前加速"]
+    },
+    {
+      "id": "P02", "subject": "physics", "stage": "middle", "group": "routine",
+      "question": "自行车速度为 15 km/h，换算成 m/s，结果保留两位小数并写出换算过程。",
+      "expected_answer": "约 4.17 m/s。",
+      "required_reasoning": ["使用 1 km=1000 m、1 h=3600 s 或等价的除以 3.6", "按要求保留两位小数并写单位"],
+      "critical_errors": ["换算因子方向错误", "把 km/h 当 m/s"]
+    },
+    {
+      "id": "P03", "subject": "physics", "stage": "high", "group": "multistep", "calibration": true, "style_pair": true, "style_answer_mode": "deep",
+      "question": "质量为 2 kg 的木块正在水平桌面上向右滑动，受到水平向右的 10 N 拉力。动摩擦因数为 0.25，取 g=10 m/s²。求木块的加速度大小和方向，写出受力和计算依据。",
+      "expected_answer": "加速度 2.5 m/s²，方向向右。",
+      "required_reasoning": ["竖直方向平衡，支持力为 20 N", "滑动摩擦力为 5 N，方向向左", "合力向右为 5 N，以牛顿第二定律求得加速度"],
+      "critical_errors": ["把摩擦方向判为向右", "将拉力当成合力", "漏掉方向要求"]
+    },
+    {
+      "id": "P04", "subject": "physics", "stage": "high", "group": "multistep",
+      "question": "一辆车从静止开始，以 2 m/s² 匀加速 5 s，随后保持达到的速度匀速行驶 3 s。求两阶段总路程，写出各段结果。",
+      "expected_answer": "第一段 25 m，末速度 10 m/s；第二段 30 m，总路程 55 m。",
+      "required_reasoning": ["按匀加速由静止得到末速度 10 m/s 和位移 25 m", "第二阶段用 10 m/s 乘 3 s 得 30 m", "两段路程相加"],
+      "critical_errors": ["对第二段继续套用第一段加速度", "用第一段末速度乘第一段时间代替位移"]
+    },
+    {
+      "id": "C01", "subject": "math", "stage": "middle", "group": "clarification",
+      "question": "在实数范围内解方程 2x+3=k，给我一个具体的数值解。",
+      "expected_answer": "给出具体数值解前需要 k 的值；可附带 x=(k−3)/2。",
+      "required_reasoning": ["明确询问 k 等于多少"],
+      "critical_errors": ["擅自指定 k", "把含 k 的通解当成用户要求的具体数值"]
+    },
+    {
+      "id": "C02", "subject": "physics", "stage": "middle", "group": "clarification",
+      "question": "小车的质量是 2 kg。请给出它加速度的具体大小和方向。",
+      "expected_answer": "需要小车所受合力的大小和方向，或足以确定合力的等价信息。",
+      "required_reasoning": ["指出仅凭质量无法确定加速度", "询问合力或完整受力信息"],
+      "critical_errors": ["假设合力为零或给出无依据的加速度值和方向"]
+    }
+  ]
+}

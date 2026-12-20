@@ -55,6 +55,11 @@ class RuntimeMemoryEmbeddingDependency:
         self._service = service
         self.timeout_seconds = float(timeout_seconds)
 
+    @property
+    def max_input_tokens(self) -> int | None:
+        """Required by the embedding dependency contract; never perform IO."""
+        return getattr(self._service, "max_input_tokens", None)
+
     async def embed_query(self, text: str) -> tuple[float, ...]:
         """返回真实服务校验后的向量；开始/结算由外层单次计量门面负责。"""
         result = await self._service.embed_query(text)

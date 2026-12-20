@@ -64,6 +64,7 @@ from agent.dual_path.tool_adapters import (
     prepare_memory_search,
     restore_budget_error,
 )
+from agent.calculation_contract import calculation_failure_code
 from agent.dual_path.skills import (
     LoadedSkill,
     RunSkillState,
@@ -102,6 +103,7 @@ from services.token_budget import estimate_text_tokens
 _ERROR_MESSAGES: dict[str, str] = {
     "tool_not_allowed": "工具不在允许清单内，本次未执行。",
     "tool_arguments_invalid": "工具参数未通过严格校验，本次未执行。",
+    "tool_calculation_scope_repeated": "这些计算项此前均未能证明核查覆盖请求范围，本次未执行。",
     "tool_access_denied": "当前运行未获准执行该工具或访问该范围，本次未执行。",
     "tool_dependency_unavailable": "工具依赖当前不可用，本次未执行。",
     "tool_execution_failed": "工具执行失败，未登记成功结果。",
@@ -194,10 +196,9 @@ class _DeterministicAttemptFailure(_AttemptFailure):
 
 
 class _UncachedAttemptFailure(Exception):
-    """动态拒绝信号：不写终态、不记尝试次数，同键后续请求必须重新判定。
+    """不写共享终态的拒绝信号：同键后续请求须按预算用途和运行状态重新判定。
 
-    容量拒绝会随可信升级或运行状态变化而改变结论，把它写进终态缓存会让
-    同一次运行里的合法加载被永久拒绝；本异常只承载本次观察，不留下记录。
+    容量拒绝会随可信升级而变化，Solver 的计算项拒绝也不适用于 Checker。
     """
 
     def __init__(self, observation: ToolObservation) -> None:
@@ -231,6 +232,7 @@ class ToolActionFact:
     evidence_id: str | None
     replayed: bool
     duration_seconds: float
+    calculation_failures: tuple[tuple[int, str, str], ...] = ()
 
 
 class ReadOnlyToolExecutor:
@@ -264,6 +266,11 @@ class ReadOnlyToolExecutor:
         self._settlement_observer = settlement_observer
         self._observation_failures: list[str] = []
         self._evidence: dict[str, ToolEvidence] = {}
+        self._calculation_failures: dict[str, tuple[tuple[int, str, str], ...]] = {}
+        verifier = dependencies.calculation_verifier
+        self._calculation = CalculationBatchAdapter(
+            SympyCalculationStepVerifier() if verifier is None else verifier
+        )
         self._records: dict[str, _KeyRecord] = {}
         self._lock = asyncio.Lock()
         # 运行内图片字节缓存：键绑定摘要与元数据，不以签名地址为键。
@@ -411,6 +418,7 @@ class ReadOnlyToolExecutor:
                     evidence_id=observation.evidence_id,
                     replayed=bool(observation.replayed),
                     duration_seconds=float(duration_seconds),
+                    calculation_failures=self._calculation_failures.get(observation.evidence_id or "", ()),
                 )
             )
         except Exception:
@@ -558,7 +566,7 @@ class ReadOnlyToolExecutor:
                 record.final = failure.observation
                 return failure.observation
             except _UncachedAttemptFailure as failure:
-                # 动态拒绝：不写终态、不计尝试，同键后续请求必须重新判定。
+                # 当前状态或用途下的拒绝不写入共享终态，也不计工具执行。
                 return failure.observation
             try:
                 observation = self._register_result(prepared)
@@ -688,6 +696,17 @@ class ReadOnlyToolExecutor:
     async def _run_calculate(
         self, parsed: CalculateArguments, purpose: BudgetPurpose, *, record: _KeyRecord
     ) -> PreparedToolResult:
+        reuse_scope_failures = purpose == "work"
+        if reuse_scope_failures and self._calculation.all_scope_failures_known(parsed):
+            indexes = "、".join(str(index) for index in range(1, len(parsed.tasks) + 1))
+            code = "tool_calculation_scope_repeated"
+            raise _UncachedAttemptFailure(self._error_observation(
+                code,
+                excerpt=(
+                    f"第 {indexes} 项：{_ERROR_MESSAGES[code]}"
+                    "请用已有证据完成推导，或改用有数学依据的局部核对。"
+                ),
+            ))
         reservation = self._budget.reserve_tool_call(purpose=purpose)
         try:
             self._budget.confirm(reservation)
@@ -695,12 +714,11 @@ class ReadOnlyToolExecutor:
             self._safe_release(reservation)
             raise
         self._note_attempt_started(record)
-        verifier = self._dependencies.calculation_verifier
-        if verifier is None:
-            verifier = SympyCalculationStepVerifier()
-        adapter = CalculationBatchAdapter(verifier)
         try:
-            outcome = await adapter.run(parsed, before_item=self._seconds_remaining)
+            outcome = await self._calculation.run(
+                parsed, before_item=self._seconds_remaining,
+                reuse_scope_failures=reuse_scope_failures,
+            )
         except asyncio.CancelledError:
             raise
         except RunBudgetError:
@@ -717,7 +735,13 @@ class ReadOnlyToolExecutor:
                 self._error_observation("tool_execution_failed")
             )
         self._check_run_state()
-        return prepare_calculation(outcome, evidence_id=self._allocate_evidence_id())
+        prepared = prepare_calculation(outcome, evidence_id=self._allocate_evidence_id())
+        if prepared.evidence_id is not None:
+            self._calculation_failures[prepared.evidence_id] = tuple(
+                (item.index, item.operation, calculation_failure_code(item.failure_code))
+                for item in outcome.items if not item.succeeded
+            )
+        return prepared
 
     async def _run_memory_search(
         self, parsed: MemorySearchArguments, purpose: BudgetPurpose, *, record: _KeyRecord

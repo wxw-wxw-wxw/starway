@@ -1,8 +1,8 @@
 """
 复习出题工作流。
 
-流程固定为：校验请求 → 选择题目要求 → 组装提示词 → 调用结构化模型 →
-严格校验 → 返回隐藏出题结构。
+流程固定为：校验请求 → 选择题目要求 → 生成结构化候选 →
+检查题面、答案与评分规则 → 通过后返回出题结构。校验拒绝时只允许返修一次。
 
 边界：
 
@@ -17,11 +17,13 @@
 由 Go 校验后入库，绝不直接进入面向学生的响应。
 """
 
+import asyncio
 import logging
 from dataclasses import dataclass
 
 from agent.review.clients import (
     ReviewModelError,
+    ReviewModelTimeoutError,
     ReviewOutputInvalidError,
     ReviewStructuredModel,
 )
@@ -30,9 +32,10 @@ from agent.review.prompts import (
     REVIEW_GENERATION_TRIM_ORDER,
     REVIEW_STAGE_MEANINGS,
     ReviewQuestionRequirement,
+    build_review_generation_check_messages,
     build_review_generation_messages,
 )
-from agent.review.schemas import ReviewGenerationOutput
+from agent.review.schemas import ReviewGenerationCheckOutput, ReviewGenerationOutput
 from contracts.agent_runtime import (
     AgentReviewDifficulty,
     AgentRuntimeRequest,
@@ -47,6 +50,7 @@ logger = logging.getLogger(__name__)
 # 出题只返回一题，4096 个输出 Token 远高于题目和参考答案的实际上限，
 # 只用于阻止模型无限输出；被截断的 JSON 会稳定失败为 review_output_invalid。
 REVIEW_GENERATION_MAX_OUTPUT_TOKENS = 4_096
+REVIEW_GENERATION_CHECK_MAX_OUTPUT_TOKENS = 1_024
 
 # 冻结文档第 21 节：复习上下文目标输入不超过 7000 Token。
 #
@@ -182,26 +186,48 @@ async def run_review_generation_workflow(
     requirement = (
         select_review_question_requirement(context)
     )
-    messages, dropped_sections = (
-        _build_budgeted_generation_messages(
-            requirement=requirement,
-            context=context,
-        )
-    )
-    prompt_tokens = estimate_messages_tokens(messages)
+    check_feedback = None
+    try:
+        # 出题、校验和可能的返修共用一次运行的超时预算。
+        async with asyncio.timeout(timeout_seconds):
+            for attempt in (1, 2):
+                messages, dropped_sections = _build_budgeted_generation_messages(
+                    requirement=requirement,
+                    context=context,
+                    check_feedback=check_feedback,
+                )
+                output = await model_client.complete_structured(
+                    schema=ReviewGenerationOutput,
+                    messages=messages,
+                    model=model,
+                    max_output_tokens=max_output_tokens,
+                    timeout_seconds=timeout_seconds,
+                )
+                _ensure_difficulty_matches(requirement=requirement, output=output)
 
-    output = await model_client.complete_structured(
-        schema=ReviewGenerationOutput,
-        messages=messages,
-        model=model,
-        max_output_tokens=max_output_tokens,
-        timeout_seconds=timeout_seconds,
-    )
-
-    _ensure_difficulty_matches(
-        requirement=requirement,
-        output=output,
-    )
+                check_feedback = await model_client.complete_structured(
+                    schema=ReviewGenerationCheckOutput,
+                    messages=build_review_generation_check_messages(output),
+                    model=model,
+                    max_output_tokens=REVIEW_GENERATION_CHECK_MAX_OUTPUT_TOKENS,
+                    timeout_seconds=timeout_seconds,
+                )
+                logger.info(
+                    "review generation checked",
+                    extra={
+                        "request_id": request.request_id,
+                        "mode": "review_generate",
+                        "attempt": attempt,
+                        "verdict": check_feedback.verdict,
+                        "issue_kinds": [issue.kind for issue in check_feedback.issues],
+                    },
+                )
+                if check_feedback.verdict == "pass":
+                    break
+            else:
+                raise ReviewOutputInvalidError("本次生成的复习题未通过检查，请重试")
+    except TimeoutError as exc:
+        raise ReviewModelTimeoutError() from exc
 
     # 冻结文档第 26 节：日志只记录编号、模式、阶段、降级和结果枚举，
     # 不记录题面、参考答案、评分规则或模型原文。
@@ -225,7 +251,7 @@ async def run_review_generation_workflow(
             "degrade_reasons": list(
                 context.degrade_reasons
             ),
-            "prompt_tokens": prompt_tokens,
+            "prompt_tokens": estimate_messages_tokens(messages),
             "question_type": output.question_type,
             "knowledge_point_count": len(
                 output.knowledge_points
@@ -246,6 +272,7 @@ def _build_budgeted_generation_messages(
     budget_tokens: int = (
         MAX_REVIEW_GENERATION_PROMPT_TOKENS
     ),
+    check_feedback: ReviewGenerationCheckOutput | None = None,
 ) -> tuple[list[dict[str, str]], tuple[str, ...]]:
     """
     组装提示词，并在超预算时按固定顺序丢弃可选区块。
@@ -269,6 +296,7 @@ def _build_budgeted_generation_messages(
             requirement=requirement,
             context=context,
             included_sections=tuple(included),
+            check_feedback=check_feedback,
         )
 
         if (

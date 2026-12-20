@@ -143,6 +143,7 @@ class StepRecorder:
 
     _steps: list[RecordedStep] = field(default_factory=list)
     _observer: Callable[[RecordedStep], None] | None = field(default=None, repr=False)
+    _calculation_observer: Callable[..., None] | None = field(default=None, repr=False)
 
     def record(
         self,
@@ -263,7 +264,7 @@ class StepRecorder:
             if duration >= 0:
                 duration_ms = int(duration * 1000)
 
-        return self.record(
+        recorded = self.record(
             role=role,
             stage=stage,
             status=step_status,
@@ -272,6 +273,14 @@ class StepRecorder:
             code=code,
             evidence_refs=refs,
         )
+        failures = getattr(fact, "calculation_failures", ())
+        if tool_name == "calculate" and failures and self._calculation_observer is not None:
+            try:
+                self._calculation_observer(role=role, sequence=recorded.sequence,
+                    items=failures, replayed=getattr(fact, "replayed", False))
+            except Exception:
+                sys.stderr.write("answer_diagnostic_observer_failed\n")
+        return recorded
 
     def to_protocol_steps(self) -> tuple[AgentRuntimeStep, ...]:
         """把已登记步骤转换为协议对象；编号必须仍然稳定递增。"""

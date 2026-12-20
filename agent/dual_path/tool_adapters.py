@@ -12,7 +12,7 @@ import asyncio
 import json
 import math
 import time
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Any, Callable, Literal, Protocol
 from uuid import UUID
 
@@ -32,6 +32,7 @@ from agent.dual_path.tool_types import (
     TrustedToolContext,
 )
 from agent.schemas import CalculationResult, CalculationTask
+from agent.calculation_contract import CALCULATION_FAILURE_MESSAGES, calculation_failure_code
 from agent.tools.calculation_domain import domain_covers
 from agent.tools.safe_sympy import execute_calculation_task
 from agent.verifiers.base import CalculationStepVerifier
@@ -561,6 +562,8 @@ class CalculationItemOutcome:
     requested_domain: str | None = None
     applicability_domain: str | None = None
     verified_domain: str | None = None
+    failure_code: str | None = None
+    reused_scope_failure: bool = False
 
 
 @dataclass(frozen=True)
@@ -593,6 +596,13 @@ class CalculationBatchAdapter:
 
     def __init__(self, verifier: CalculationStepVerifier) -> None:
         self._verifier = verifier
+        self._scope_failures: dict[str, CalculationItemOutcome] = {}
+
+    def all_scope_failures_known(self, arguments: CalculateArguments) -> bool:
+        """仅匹配同一运行中已完成执行的单项范围核查失败。"""
+        return bool(self._scope_failures) and all(
+            item.model_dump_json() in self._scope_failures for item in arguments.tasks
+        )
 
     async def _run_one(
         self, item: Any, timeout: float
@@ -624,6 +634,7 @@ class CalculationBatchAdapter:
                     matched=None,
                     computed_expression=None,
                     requested_domain=item.requested_domain,
+                    failure_code="execution_failed",
                 )
             return CalculationItemOutcome(
                 index=0,
@@ -650,7 +661,7 @@ class CalculationBatchAdapter:
             )
         except asyncio.TimeoutError:
             raise CalculationExecutionTimeout("本地数学核对超时") from None
-        except CalculationStepVerificationError:
+        except CalculationStepVerificationError as error:
             return CalculationItemOutcome(
                 index=0,
                 operation=item.operation,
@@ -667,6 +678,7 @@ class CalculationBatchAdapter:
                 matched=None,
                 computed_expression=None,
                 requested_domain=item.requested_domain,
+                failure_code=calculation_failure_code(error.code),
             )
         if not outcome.succeeded:
             return CalculationItemOutcome(
@@ -685,6 +697,7 @@ class CalculationBatchAdapter:
                 matched=None,
                 computed_expression=None,
                 requested_domain=item.requested_domain,
+                failure_code=calculation_failure_code(outcome.failure_code),
             )
         return CalculationItemOutcome(
             index=0,
@@ -711,33 +724,26 @@ class CalculationBatchAdapter:
         arguments: CalculateArguments,
         *,
         before_item: Callable[[], float],
+        reuse_scope_failures: bool = False,
     ) -> CalculationBatchOutcome:
-        """顺序执行批次；每项开始前核对运行状态，失败项只记录标记并继续。"""
+        """顺序处理批次，范围核查失败可按单项复用，整批完成后才记住新失败。"""
         outcomes: list[CalculationItemOutcome] = []
+        new_scope_failures: dict[str, CalculationItemOutcome] = {}
         for index, item in enumerate(arguments.tasks, start=1):
-            remaining = before_item()  # 关闭/截止在此以预算错误拒绝
+            remaining = before_item()
+            key = item.model_dump_json() if reuse_scope_failures else None
+            if key is not None:
+                previous = self._scope_failures.get(key) or new_scope_failures.get(key)
+                if previous is not None:
+                    outcomes.append(replace(previous, index=index, reused_scope_failure=True))
+                    continue
             outcome = await self._run_one(item, remaining)
-            outcomes.append(
-                CalculationItemOutcome(
-                    index=index,
-                    operation=outcome.operation,
-                    expression=outcome.expression,
-                    variable=outcome.variable,
-                    right_expression=outcome.right_expression,
-                    lower_bound=outcome.lower_bound,
-                    upper_bound=outcome.upper_bound,
-                    limit_point=outcome.limit_point,
-                    claimed_expression=outcome.claimed_expression,
-                    succeeded=outcome.succeeded,
-                    exact_result=outcome.exact_result,
-                    latex_result=outcome.latex_result,
-                    matched=outcome.matched,
-                    computed_expression=outcome.computed_expression,
-                    requested_domain=outcome.requested_domain,
-                    applicability_domain=outcome.applicability_domain,
-                    verified_domain=outcome.verified_domain,
-                )
-            )
+            outcomes.append(replace(outcome, index=index))
+            if key is not None and outcome.failure_code == "scope_unproven":
+                new_scope_failures[key] = outcome
+        if new_scope_failures:
+            before_item()
+            self._scope_failures.update(new_scope_failures)
         return CalculationBatchOutcome(items=tuple(outcomes))
 
 
@@ -759,6 +765,10 @@ def prepare_calculation(
                 items.append(
                     f"{item.index}. {item.operation}：未能完成声明核对；不能据此判定声明错误。"
                 )
+            reason = calculation_failure_code(item.failure_code)
+            items[-1] += f"原因分类：{reason}；{CALCULATION_FAILURE_MESSAGES[reason]}"
+            if item.reused_scope_failure:
+                items[-1] += "本项沿用此前的范围核查反馈，未重复执行。"
             continue
         if item.claimed_expression is None:
             requested = item.requested_domain or "未指定"

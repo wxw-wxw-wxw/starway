@@ -54,6 +54,11 @@ class MemoryEmbeddingService:
         self._client = client
         self._settings = settings
 
+    @property
+    def max_input_tokens(self) -> int:
+        """Expose the real input limit for the tool's no-IO preflight."""
+        return self._settings.embedding_max_input_tokens
+
     async def embed_query(self, text: str) -> MemoryEmbeddingResult:
         """以 query 类型生成单条查询向量。"""
         self._validate_text(text)

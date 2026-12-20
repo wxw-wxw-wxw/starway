@@ -2357,7 +2357,9 @@ async def test_runtime_stream_classifies_only_fixed_model_client_codes():
     request = build_runtime_request()
     with loguru_capture() as capture:
         events = await collect_events(RuntimeStreamService(known_failure_executor), request)
-    assert events[-1]["code"] == "agent_runtime_failed"
+    assert events[-1]["code"] == "model_output_truncated"
+    assert events[-1]["message"] == "本次回答达到输出长度限制，请重试"
+    assert events[-1]["retryable"] is True
     assert "model_output_truncated" in capture.text
     assert "ModelClientError" in capture.text
     assert "SYNTHETIC_PRIVATE_MODEL_ERROR_TEXT" not in capture.text
@@ -2378,3 +2380,7 @@ async def test_runtime_stream_classifies_only_fixed_model_client_codes():
     assert "unclassified" in capture.text
     assert "SYNTHETIC_PRIVATE_FOREIGN_CODE" not in capture.text
     assert "SYNTHETIC_PRIVATE_FOREIGN_TEXT" not in capture.text
+
+    ForeignCodedError.code = "model_output_truncated"
+    events = await collect_events(RuntimeStreamService(foreign_failure_executor), request)
+    assert events[-1]["code"] == "agent_runtime_failed"

@@ -1585,6 +1585,15 @@ class RuntimeStreamService:
                 retryable=error.retryable,
             )
 
+        code, _ = _safe_failure_classification(error)
+        if code == "model_output_truncated":
+            return self._encode_error(
+                request_id=request_id,
+                code=code,
+                message="本次回答达到输出长度限制，请重试",
+                retryable=True,
+            )
+
         return self._encode_error(
             request_id=request_id,
             code="agent_runtime_failed",

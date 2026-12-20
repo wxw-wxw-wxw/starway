@@ -25,7 +25,7 @@ def _canonical_schema() -> str:
 
 
 def test_versions_and_prompt_are_frozen_constants() -> None:
-    assert CHECKER_PROMPT_VERSION == "checker-prompt.2"
+    assert CHECKER_PROMPT_VERSION == "checker-prompt.7"
     assert CHECKER_SCHEMA_VERSION == "checker-schema.2"
     assert isinstance(CHECKER_SYSTEM_PROMPT, str)
     for action in ("call_tool", "update_state", "submit_verification"):

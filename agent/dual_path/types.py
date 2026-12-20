@@ -6,6 +6,7 @@
 """
 
 import json
+from pydantic_core import PydanticCustomError
 from typing import Annotated, Any, Literal, TypeAlias
 
 from pydantic import (
@@ -310,23 +311,23 @@ class VerificationResult(DualPathModel):
     def _validate_combination(self) -> "VerificationResult":
         if self.decision == "approved":
             if self.issues:
-                raise ValueError("批准决定不能携带具体问题")
+                raise PydanticCustomError("checker_approved_has_issues", "批准决定不能携带具体问题")
             if self.clarification is not None:
-                raise ValueError("批准决定不能携带补问")
+                raise PydanticCustomError("checker_approved_has_clarification", "批准决定不能携带补问")
             if self.strength == "not_checked":
-                raise ValueError("未检查不能给出批准决定")
+                raise PydanticCustomError("checker_not_checked", "未检查不能给出批准决定")
         elif self.decision == "revision_required":
             if not self.issues:
-                raise ValueError("修正决定必须携带至少一个具体问题")
+                raise PydanticCustomError("checker_revision_missing_issues", "修正决定必须携带至少一个具体问题")
             if self.clarification is not None:
-                raise ValueError("修正决定不能携带补问")
+                raise PydanticCustomError("checker_revision_has_clarification", "修正决定不能携带补问")
             if self.strength == "not_checked":
-                raise ValueError("未检查不能给出修正决定")
+                raise PydanticCustomError("checker_not_checked", "未检查不能给出修正决定")
         else:
             if self.clarification is None:
-                raise ValueError("缺少信息决定必须携带通用补问")
+                raise PydanticCustomError("checker_clarification_missing", "缺少信息决定必须携带通用补问")
             if self.issues:
-                raise ValueError("缺少信息决定不能携带具体问题")
+                raise PydanticCustomError("checker_clarification_has_issues", "缺少信息决定不能携带具体问题")
         return self
 
 

@@ -51,6 +51,7 @@ TOOL_ALLOWLIST: tuple[str, ...] = (
 TOOL_ERROR_CODES: tuple[str, ...] = (
     "tool_not_allowed",
     "tool_arguments_invalid",
+    "tool_calculation_scope_repeated",
     "tool_access_denied",
     "tool_dependency_unavailable",
     "tool_execution_failed",
@@ -63,6 +64,7 @@ TOOL_ERROR_CODES: tuple[str, ...] = (
 ToolErrorCode: TypeAlias = Literal[
     "tool_not_allowed",
     "tool_arguments_invalid",
+    "tool_calculation_scope_repeated",
     "tool_access_denied",
     "tool_dependency_unavailable",
     "tool_execution_failed",

@@ -10,7 +10,7 @@ import asyncio
 import threading
 import time
 import uuid
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import UTC, datetime
 from enum import Enum
 from typing import Any, Awaitable, Callable
@@ -974,7 +974,9 @@ class RuntimeDualPathAssembly:
         from agent.dual_path.checker_prompt import CHECKER_SYSTEM_PROMPT
         from agent.dual_path.classifier import ClarificationSelection, RouteSelection, select_execution_path
         from agent.dual_path.classifier_prompt import CLASSIFIER_SYSTEM_PROMPT
-        from agent.dual_path.context_builder import RoleContextRequest, build_role_context
+        from agent.dual_path.context_builder import (
+            RoleContextRequest, build_role_context, previous_turn_reference,
+        )
         from agent.dual_path.revision_controller import RevisionController
         from agent.dual_path.runtime_adapters import RunRoleClients
         from agent.dual_path.simple_workflow import (
@@ -994,8 +996,45 @@ class RuntimeDualPathAssembly:
         vision_state = None if vision_analysis is None else vision_analysis.status
         effective_question, required_ids = _effective_question(request, vision_analysis)
         main_context = prepared.main_context
+        if not required_ids and request.message is not None and request.context_policy is not None:
+            previous_id = previous_turn_reference(
+                request.message.content,
+                main_context.history,
+                before_sequence=min(request.message.sequence_number, request.context_policy.before_sequence),
+            )
+            if previous_id is not None:
+                required_ids = ((previous_id, None),)
         clients: RunRoleClients = objects.clients
         policy = self._snapshot.policy_for("solver")
+
+        forced_evidence_ids: tuple[str, ...] = ()
+        if request.memory_search_mode == "force":
+            from agent.dual_path.types import ToolCallIntent
+            from services.runtime_context_repository import (
+                RuntimeRetrievalCandidate, RuntimeRetrievalCandidates,
+            )
+            from services.runtime_stream_service import RuntimeWorkflowExecutionError
+            import json
+
+            # Same executor: ownership/subject/stage/personalization gates and
+            # embedding settlement remain authoritative. Never search outside
+            # the budget or treat an unavailable forced search as an empty hit.
+            observation = await objects.executor.execute(ToolCallIntent(
+                tool_name="memory_search", arguments={"query": effective_question, "limit": 5},
+            ), purpose="work")
+            if observation.status != "ok" or observation.evidence_id is None:
+                raise RuntimeWorkflowExecutionError(
+                    code="memory_search_unavailable", safe_message="学习记忆检索暂时不可用，请重试", retryable=True,
+                )
+            evidence = await objects.executor.read_evidence(observation.evidence_id)
+            payload = json.loads(evidence.payload_json)
+            candidates = tuple(RuntimeRetrievalCandidate(
+                kind=item["memory_type"], id=uuid.UUID(item["memory_id"]),
+                content=item["summary"], score=item["relevance"],
+                source_id=None if item["source_id"] is None else uuid.UUID(item["source_id"]),
+            ) for item in payload["candidates"])
+            main_context = replace(main_context, retrieval_candidates=RuntimeRetrievalCandidates(items=candidates))
+            forced_evidence_ids = (observation.evidence_id,)
 
         def role_request(role, prompt, *, required=(), include_overview=False):
             return RoleContextRequest(
@@ -1009,6 +1048,8 @@ class RuntimeDualPathAssembly:
                 required_message_ids=required_ids,
                 pin_required=role == "solver",
                 include_overview=include_overview,
+                selected_evidence_ids=forced_evidence_ids if role in {"simple_generator", "solver"} else (),
+                include_forced_memory=role == "classifier" and request.memory_search_mode == "force",
             )
 
         mode = request.answer_mode

@@ -33,7 +33,7 @@ from agent.review.prompts import (
     ReviewQuestionRequirement,
     build_review_generation_messages,
 )
-from agent.review.schemas import ReviewGenerationOutput
+from agent.review.schemas import ReviewGenerationCheckOutput, ReviewGenerationOutput
 from contracts.agent_runtime import AgentRuntimeRequest
 from services.review_context_repository import (
     ReviewCompletedItem,
@@ -293,24 +293,30 @@ class FakeReviewModel:
         self,
         *,
         payload: dict[str, object] | None = None,
+        revised_payload: dict[str, object] | None = None,
+        checks: tuple[dict[str, object], ...] = (),
         error: Exception | None = None,
         block: bool = False,
+        block_checker: bool = False,
     ) -> None:
         self.calls: list[dict[str, object]] = []
         self._payload = payload
+        self._revised_payload = revised_payload
+        self._checks = iter(checks)
         self._error = error
         self._block = block
+        self._block_checker = block_checker
         self.started = asyncio.Event()
 
     async def complete_structured(
         self,
         *,
-        schema: type[ReviewGenerationOutput],
+        schema: type[ReviewGenerationOutput | ReviewGenerationCheckOutput],
         messages: list[dict[str, str]],
         model: str,
         max_output_tokens: int,
         timeout_seconds: float,
-    ) -> ReviewGenerationOutput:
+    ) -> ReviewGenerationOutput | ReviewGenerationCheckOutput:
         self.calls.append(
             {
                 "schema": schema,
@@ -321,10 +327,16 @@ class FakeReviewModel:
             }
         )
         self.started.set()
-        if self._block:
+        if self._block or (self._block_checker and schema is ReviewGenerationCheckOutput):
             await asyncio.Event().wait()
         if self._error is not None:
             raise self._error
+        if schema is ReviewGenerationCheckOutput:
+            return schema.model_validate(next(self._checks, {
+                "rubric_coverage": "关键得分条件完整", "verdict": "pass", "issues": [],
+            }))
+        if len(self.calls) == 3 and self._revised_payload is not None:
+            return schema.model_validate(self._revised_payload)
         return schema.model_validate(
             self._payload
             if self._payload is not None
@@ -364,7 +376,7 @@ async def run_workflow(
 
 @pytest.mark.asyncio
 async def test_review_generation_first_item_minimal_context() -> None:
-    """首题只带固定要求与知识点，一次调用只生成一道题。"""
+    """首题只带固定要求与知识点，校验通过后才返回一道题。"""
     model = FakeReviewModel()
 
     result = await run_workflow(
@@ -372,8 +384,15 @@ async def test_review_generation_first_item_minimal_context() -> None:
         model=model,
     )
 
-    assert len(model.calls) == 1
+    assert len(model.calls) == 2
     call = model.calls[0]
+    check = model.calls[1]
+    assert check["schema"] is ReviewGenerationCheckOutput
+    assert json.loads(check["messages"][1]["content"]) == {
+        "question": result.output.question,
+        "standard_answer": result.output.standard_answer,
+        "grading_rules": result.output.grading_rules,
+    }
     assert call["schema"] is ReviewGenerationOutput
     assert call["model"] == "deepseek-flash"
     assert (
@@ -489,7 +508,7 @@ async def test_review_generation_accepts_persisted_running_item_count(
         result.requirement.generated_item_count
         == item_count
     )
-    assert len(model.calls) == 1
+    assert len(model.calls) == 2
 
 
 @pytest.mark.asyncio
@@ -680,6 +699,46 @@ async def test_review_generation_cancels_model_call() -> None:
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("second_verdict", ["pass", "revise"])
+async def test_review_generation_checks_one_revision_before_returning(second_verdict, caplog) -> None:
+    detail = "待返修的内部内容标记"
+    rejected = {"rubric_coverage": detail, "verdict": "revise",
+                "issues": [{"kind": "rubric_mismatch", "detail": detail}]}
+    accepted = {"rubric_coverage": "评分规则覆盖解法", "verdict": "pass", "issues": []}
+    revised = {**generation_payload(), "question_content": "解方程 2x+1=9。", "standard_answer": "x=4"}
+    model = FakeReviewModel(
+        revised_payload=revised,
+        checks=(rejected, accepted if second_verdict == "pass" else rejected),
+    )
+
+    caplog.set_level(logging.INFO, logger="agent.review.generate_workflow")
+    if second_verdict == "pass":
+        result = await run_workflow(context=generation_context(), model=model)
+        assert result.output.question == revised["question_content"]
+        assert result.output.standard_answer == revised["standard_answer"]
+    else:
+        with pytest.raises(ReviewOutputInvalidError, match="未通过检查"):
+            await run_workflow(context=generation_context(), model=model)
+
+    assert [call["schema"] for call in model.calls] == [ReviewGenerationOutput, ReviewGenerationCheckOutput] * 2
+    feedback_prompt = model.calls[2]["messages"][1]["content"]
+    assert json.loads(feedback_prompt.removeprefix(REVIEW_GENERATION_CONTEXT_PREFIX))["check_issues"] == rejected["issues"]
+    assert json.loads(model.calls[3]["messages"][1]["content"])["question"] == revised["question_content"]
+    assert detail not in caplog.text
+    assert revised["question_content"] not in caplog.text
+
+
+@pytest.mark.asyncio
+async def test_review_generation_times_out_while_checking() -> None:
+    model = FakeReviewModel(block_checker=True)
+
+    with pytest.raises(ReviewModelTimeoutError):
+        await run_workflow(context=generation_context(), model=model, timeout_seconds=0.05)
+
+    assert [call["schema"] for call in model.calls] == [ReviewGenerationOutput, ReviewGenerationCheckOutput]
+
+
+@pytest.mark.asyncio
 async def test_review_generation_maps_model_failures() -> None:
     """超时、不可用和非法结构原样交给上层，不在这里重试。"""
     for error in (
@@ -833,8 +892,12 @@ async def test_review_generation_logs_metadata_without_content(
         if record.name
         == "agent.review.generate_workflow"
     ]
-    assert len(records) == 1
-    record = records[0]
+    assert [record.getMessage() for record in records] == [
+        "review generation checked", "review generation completed",
+    ]
+    checked, record = records
+    assert checked.verdict == "pass"
+    assert checked.issue_kinds == []
     assert record.mode == "review_generate"
     assert record.item_ordinal == 1
     assert record.plan_stage == 2

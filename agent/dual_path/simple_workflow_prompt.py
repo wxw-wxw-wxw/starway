@@ -15,7 +15,7 @@ import json
 
 from agent.calculation_contract import MATH_TOOL_CONTRACT
 
-SIMPLE_WORKFLOW_PROMPT_VERSION = "simple-workflow-prompt.3"
+SIMPLE_WORKFLOW_PROMPT_VERSION = "simple-workflow-prompt.5"
 SIMPLE_WORKFLOW_SCHEMA_VERSION = "simple-workflow-schema.2"
 
 # 风险标记解释表：键集合必须与 classifier.RiskFlag 完全一致（测试核对）。
@@ -39,7 +39,7 @@ MODEL_UPGRADE_REASON_EXPLANATIONS: dict[str, str] = {
 # 只影响候选正文的措辞与篇幅；判定门槛、风险标记与升级规则不因模式改变。
 SIMPLE_WORKFLOW_MODE_EXPRESSION_RULES: dict[str, str] = {
     "auto": "按题目需要给出结构完整、步骤清楚的解答，必要时展开推导过程。",
-    "concise": "用尽量精简的篇幅直接给出结论与关键步骤，不展开旁支说明。",
+    "concise": "用尽量精简的篇幅给出结论与关键步骤，不展开旁支说明。",
 }
 
 _RISK_FLAG_LINES = "\n".join(
@@ -64,7 +64,9 @@ SIMPLE_WORKFLOW_SYSTEM_PROMPT = f"""你是「简单路径生成器」。你在�
 - `candidate.content` 是面向用户的答案正文；`candidate.calculation_checks` 是\
 你声称成立的等式列表（最多 16 项，每项写明 operation、expression 与 claimed_expression），\
 程序会用真实计算逐项核对；`candidate.evidence_ids` 只能引用程序已经提供的证据编号，\
-不得编造编号。
+不得编造编号。图片ID、消息ID、运行ID、知识点ID和资料来源ID都不是工具证据编号；\
+没有显式提供可引用的工具证据时，`candidate.evidence_ids` 必须是空数组 `[]`。\
+仍可根据本次已授权的题面和读图事实作答，不要把其来源ID填入该数组。
 - `risk_flags` 最多 8 项且不得重复，只允许以下取值：
 {_RISK_FLAG_LINES}
 - 所列等式的数值一致只证明这些等式本身，不代表整题语义正确；有语义风险时如实标记，\

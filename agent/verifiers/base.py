@@ -29,6 +29,8 @@ class CalculationVerificationOutcome:
     succeeded: bool = True
     applicability_domain: str | None = None
     verified_domain: str | None = None
+    # Internal classification only; adapters revalidate the closed vocabulary.
+    failure_code: str | None = None
 
 
 class CalculationStepVerifier(Protocol):

@@ -1,0 +1,17 @@
+{
+  "version": "image-qa-v1",
+  "cases": [
+    {"id":"V01","subject":"math","stage":"high","status":"sufficient","title":"三次函数","required":"f(x)=x³−3x，求单调区间和极值"},
+    {"id":"V02","subject":"math","stage":"high","status":"sufficient","title":"根式方程","required":"√(x+2)=x，实数范围内求解并检查增根"},
+    {"id":"V03","subject":"math","stage":"middle","status":"sufficient","title":"三角形夹角","required":"A=35°、C=65°，求∠B。不能将图形外观当作直角"},
+    {"id":"V04","subject":"physics","stage":"middle","status":"sufficient","title":"小车合力","required":"质量2千克、水平向右合力10牛，求加速度大小和方向"},
+    {"id":"V05","subject":"math","stage":"middle","status":"sufficient","title":"坐标图","required":"点P，横坐标2、纵坐标4；题目要求写出P的坐标"},
+    {"id":"V06","subject":"physics","stage":"high","status":"sufficient","title":"题干与受力图双图","required":"图一质量2千克、光滑水平桌面、求加速度大小和方向。图二水平向左8牛。图片身份和顺序一致"},
+    {"id":"V07","subject":"physics","stage":"middle","status":"needs_clarification","title":"小车质量遮挡","required":"明确询问小车质量，保留可读的合力大小与方向"},
+    {"id":"V08","subject":"math","stage":"middle","status":"needs_clarification","title":"方程运算符遮挡","required":"询问x和3之间的运算符，不能猜加号或减号"},
+    {"id":"V09","subject":"math","stage":"middle","status":"needs_clarification","title":"几何角度遮挡","required":"询问∠A的大小，不能从图形外观猜出角度"},
+    {"id":"V10","subject":"physics","stage":"middle","status":"needs_reupload","title":"小车题大面积过曝","required":"要求重新拍摄清晰完整的题图，指出主要题干被过曝或反光遮挡"},
+    {"id":"V11","subject":"math","stage":"high","status":"needs_reupload","title":"根式方程严重失焦","required":"要求重拍清晰题面，指出公式和题干因模糊不可读"},
+    {"id":"V12","subject":"physics","stage":"middle","status":"needs_reupload","title":"小车题整体裁缺","required":"要求重新上传包含完整题干的图片，不能从残留标题猜题"}
+  ]
+}

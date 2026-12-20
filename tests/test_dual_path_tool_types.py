@@ -82,6 +82,7 @@ def test_constants_and_allowlist_are_frozen() -> None:
     assert TOOL_ERROR_CODES == (
         "tool_not_allowed",
         "tool_arguments_invalid",
+        "tool_calculation_scope_repeated",
         "tool_access_denied",
         "tool_dependency_unavailable",
         "tool_execution_failed",

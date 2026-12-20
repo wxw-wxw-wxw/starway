@@ -1467,7 +1467,9 @@ def _imported_modules(path: Path) -> set[str]:
 
 def test_types_module_has_only_pure_type_dependencies() -> None:
     modules = _imported_modules(Path(dp_types.__file__))
-    assert modules == {"json", "typing", "pydantic", "agent.schemas"}
+    # Pydantic's bundled error class adds stable value-free combination codes;
+    # keep the dependency guard exact (still no service, model client or IO).
+    assert modules == {"json", "typing", "pydantic", "pydantic_core", "agent.schemas"}
 
 
 def test_package_init_only_imports_its_types_module() -> None:

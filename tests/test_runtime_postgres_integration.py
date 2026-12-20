@@ -1099,7 +1099,7 @@ async def test_runtime_memory_search_and_detail_pgvector_isolation():
 
 # --- 任务 13：真实 PostgreSQL 只读账号与视觉投影连接 -----------------------
 
-IMAGE_TABLES = (  # 图片四表：只读账号必须能直接查询。
+IMAGE_TABLES = (  # 图片四表必须存在；原始资产由 Go 授权接口提供，不给 Runtime 全表读权。
     "ai_images",
     "message_images",
     "message_vision_analyses",
@@ -1234,6 +1234,7 @@ async def test_runtime_context_repository_postgres_image_tables_readable():
                 await pool.fetchval(f"SELECT to_regclass('public.{table}')")
                 == table
             ), f"只读库缺少 Runtime 读取路径需要的表 {table}"
+        for table in RUNTIME_READ_TABLES:
             assert await pool.fetchval(
                 "SELECT has_table_privilege("
                 "current_user, $1::text, 'SELECT'"
@@ -1242,6 +1243,13 @@ async def test_runtime_context_repository_postgres_image_tables_readable():
             ), f"只读账号缺少 {table} 的 SELECT 权限"
             # 真正查一次，权限或表结构问题不会被表达式求值掩盖。
             assert await pool.fetchval(f"SELECT count(*) FROM {table}") >= 0
+        for table in ('ai_images', 'message_images', 'image_clarifications'):
+            assert not await pool.fetchval(
+                "SELECT has_table_privilege(current_user, $1::text, 'SELECT')", table,
+            ), f"Runtime 不应获得原始图片资产表 {table} 的全表读取权限"
+            with pytest.raises(Exception) as denied:
+                await pool.fetchval(f"SELECT count(*) FROM {table}")
+            assert denied.type.__name__ == 'InsufficientPrivilegeError'
         rows = await pool.fetch(
             """
             SELECT column_name
@@ -1384,6 +1392,7 @@ async def test_runtime_context_repository_postgres_read_only_account_writes():
                 await pool.execute(statement)
             assert write_error.type.__name__ in {
                 "InsufficientPrivilegeError",
+                "ReadOnlySQLTransactionError",
             }, f"写语句失败原因不是权限拒绝：{write_error.type.__name__}"
     finally:
         await pool.close()

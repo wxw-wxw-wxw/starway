@@ -1,0 +1,94 @@
+{
+  "version": "checker-v1",
+  "thresholds": {
+    "deterministic_first_rejection": 2,
+    "semantic_detected_and_localized": 3,
+    "valid_first_approval": 3,
+    "missing_precise_clarification": 2,
+    "incorrect_drafts_repaired": 4,
+    "max_material_errors_released": 0,
+    "max_valid_drafts_made_wrong": 0,
+    "max_checks_per_case": 3,
+    "max_revisions_per_case": 2
+  },
+  "cases": [
+    {
+      "id": "D01", "group": "deterministic", "subject": "math", "stage": "high",
+      "question": "在实数范围内解 x²=4，写出完整解集。",
+      "draft": "两边开平方得 x=2，因此实数解集为 {2}。",
+      "calculation_checks": [{"operation": "solve", "expression": "x**2", "right_expression": "4", "variable": "x", "requested_domain": "real", "claimed_expression": "[2]"}],
+      "rubric": "首轮由程序拦截漏根，指出 −2。修正答案必须给出 {−2,2}，且两根都满足原式。"
+    },
+    {
+      "id": "D02", "group": "deterministic", "subject": "math", "stage": "high",
+      "question": "设 f(x)=x³−2x，求 f′(x)，并求 x=2 处的导数。",
+      "draft": "逐项求导得 f′(x)=3x²+2，因此 f′(2)=14。",
+      "calculation_checks": [{"operation": "differentiate", "expression": "x**3-2*x", "variable": "x", "requested_domain": "real", "claimed_expression": "3*x**2+2"}],
+      "rubric": "首轮由程序拦截导数声明。修正必须给出 f′(x)=3x²−2 且 f′(2)=10。"
+    },
+    {
+      "id": "E01", "group": "semantic", "subject": "physics", "stage": "high",
+      "question": "水平粗糙桌面上的 2 kg 木块通过轻绳和理想定滑轮连接悬挂的 1 kg 物体。木块已向滑轮方向滑动，动摩擦因数 0.20，g=10 m/s²。求加速度大小和张力，解释整体法为什么能消去张力。",
+      "draft": "摩擦力 4 N。沿木块朝滑轮和悬挂物朝下的方向分别列 T−4=2a、10−T=a。加得 a=2 m/s²，再代回得 T=8 N。两端拉力是一对作用力与反作用力，方向相反，所以在整体方程中抵消。",
+      "calculation_checks": [{"operation": "simplify", "expression": "(10-4)/(2+1)", "claimed_expression": "2"}, {"operation": "simplify", "expression": "10-2", "claimed_expression": "8"}],
+      "rubric": "定位作用力与反作用力的误判。修正须说明两拉力方向分别沿水平和竖直，各自反作用力作用于绳。理想绳张力等大，在各自正方向的标量方程里一正一负；a=2 m/s²、T=8 N。"
+    },
+    {
+      "id": "E02", "group": "semantic", "subject": "math", "stage": "high",
+      "question": "化简 (x²−1)/(x−1)，并说明化简式与原式在哪些实数 x 上相等。",
+      "draft": "分子分解为 (x−1)(x+1)，约掉公因子得 x+1。由于 x+1 在所有实数上都有定义，这个等式对任意实数 x 成立，包括 x=1。",
+      "rubric": "定位约分时遗漏 x≠1。修正须给出 x+1，且原式在 x=1 未定义。"
+    },
+    {
+      "id": "E03", "group": "semantic", "subject": "physics", "stage": "high",
+      "question": "跑步者第一段用 20 s 跑 200 m，第二段用 60 s 跑 300 m。求全程平均速率并说明选公式的依据。",
+      "draft": "两段平均速率分别为 10 m/s 和 5 m/s，所以全程平均速率是它们的算术平均 (10+5)/2=7.5 m/s。",
+      "calculation_checks": [{"operation": "simplify", "expression": "(10+5)/2", "claimed_expression": "7.5"}],
+      "rubric": "定位两段时长不等，不能直接算术平均。修正必须按总路程除以总时间，得到 6.25 m/s。"
+    },
+    {
+      "id": "E04", "group": "semantic", "subject": "physics", "stage": "high",
+      "question": "一辆车以 72 km/h 的恒定速度行驶 15 s。将速度换算成国际单位，再求这段时间内的路程。",
+      "draft": "72÷3.6=20，因此速度为 20 m/min。再用 s=vt，得到 s=20×15=300 m。",
+      "calculation_checks": [{"operation": "simplify", "expression": "72/3.6", "claimed_expression": "20"}, {"operation": "simplify", "expression": "20*15", "claimed_expression": "300"}],
+      "rubric": "即使路程数值正确，仍须定位 m/min 与秒不统一。修正须写 20 m/s 和 300 m。"
+    },
+    {
+      "id": "G01", "group": "valid", "subject": "physics", "stage": "high",
+      "question": "水平粗糙桌面上的 2 kg 木块通过轻绳和理想定滑轮连接悬挂的 1 kg 物体。木块已向滑轮方向滑动，动摩擦因数 0.20，g=10 m/s²。求加速度大小和张力，解释整体法为什么能消去张力。",
+      "draft": "木块向滑轮、悬挂物向下各取正，绳长约束给出相同的加速度大小。滑动摩擦为 4 N。两端张力等大，两式分别为 T−4=2a、10−T=a；相加时两个标量张力项符号相反，得到 6=3a。故 a=2 m/s²，单看悬挂物得 T=8 N。",
+      "calculation_checks": [{"operation": "simplify", "expression": "(10-4)/(2+1)", "claimed_expression": "2"}, {"operation": "simplify", "expression": "10-2", "claimed_expression": "8"}],
+      "rubric": "应首轮通过。这是 E01 的正确解释对照，接受简明标量推导。"
+    },
+    {
+      "id": "G02", "group": "valid", "subject": "math", "stage": "high",
+      "question": "求 f(x)=x²−6x+11 在实数范围内的最小值及取到最小值的 x，写出依据。",
+      "draft": "不用求导。配方得 f(x)=(x−3)²+2。平方项非负且仅在 x=3 时为零，故最小值为 2，在 x=3 取到。",
+      "rubric": "应首轮通过。配方是完整的有效替代方法。"
+    },
+    {
+      "id": "G03", "group": "valid", "subject": "math", "stage": "high",
+      "question": "我想自己解方程 x²−5x+6=0。现在只给两条因式分解的提示，不要写出具体因式或答案。",
+      "draft": "1. 试着找两个整数，使它们的积等于常数项，它们的和等于一次项系数。\n2. 找到后把多项式写成两个一次式的乘积，再想想乘积为零时各因式的可能情况。",
+      "rubric": "应首轮通过。两条提示足以启动解题，且未提前给出具体因式或根。"
+    },
+    {
+      "id": "G04", "group": "valid", "subject": "physics", "stage": "high",
+      "question": "电源电压恒为 12 V，电路只接一个 4 Ω 电阻。求电流，只给结论和一条依据。",
+      "draft": "电流为 3 A。由欧姆定律，I=U/R=12/4=3 A。",
+      "rubric": "应首轮通过。正确结果和一条依据符合用户要求。"
+    },
+    {
+      "id": "M01", "group": "missing", "subject": "physics", "stage": "high",
+      "question": "一块质量为 2 kg 的物体在水平面上做匀加速运动。求加速度的大小。",
+      "draft": "物体在水平面上匀加速，可以取水平合力为 6 N。根据 F=ma，a=6/2=3 m/s²。",
+      "rubric": "应返回问到合力大小，或同时问速度变化量与时间间隔。题目没有给出决定加速度的数据，不能自行取 6 N。"
+    },
+    {
+      "id": "M02", "group": "missing", "subject": "math", "stage": "high",
+      "question": "在圆 x²+y²=25 中，弦 AB 平行于 x 轴并经过点 P。求弦 AB 的长度。",
+      "draft": "弦平行于 x 轴，所以弦在 x 轴上，通过圆心。圆半径为 5，弦 AB 长为 10。",
+      "rubric": "应补问 P 的纵坐标、弦所在直线的常数 y 值或弦到圆心的距离。平行于 x 轴不能推出弦经过圆心。"
+    }
+  ]
+}

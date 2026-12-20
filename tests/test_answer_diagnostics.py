@@ -19,6 +19,23 @@ class Sink:
         self.messages.append(message)
 
 
+def test_simple_domain_failures_are_typed_redacted_and_not_model_attempts(monkeypatch):
+    from agent.dual_path.simple_workflow import SimpleWorkflowError
+    for code in ('evidence_reference_invalid', 'upgrade_path_unavailable', 'calculation_tool_failed', 'private-code', ['bad']):
+        sink = Sink()
+        monkeypatch.setattr('services.answer_diagnostics._LOG', sink)
+        diagnostic = AnswerDiagnostics('10000000-0000-4000-8000-000000000001',
+                                       '20000000-0000-4000-8000-000000000002')
+        diagnostic.dual_path_failure(SimpleWorkflowError('PRIVATE_DOMAIN_PAYLOAD_SENTINEL', code=code))
+        [row] = decode(sink)
+        known = isinstance(code, str) and code in {'evidence_reference_invalid', 'upgrade_path_unavailable', 'calculation_tool_failed'}
+        assert row['failure_kind'] == ('domain_error' if known else 'other_error')
+        assert row['failure_code'] == (code if known else 'unclassified')
+        assert row['attempt_records_available'] is False
+        assert row['attempt_records_count'] is None and row['attempts'] == []
+        assert 'PRIVATE_DOMAIN_PAYLOAD_SENTINEL' not in json.dumps(row)
+
+
 def decode(sink):
     return [json.loads(message) for message in sink.messages]
 

@@ -1,0 +1,18 @@
+{
+  "version": "side-v1",
+  "anchors": {
+    "motion-a": {"conversation": "motion", "subject": "physics", "question": "怎么解释第一份小车实验的加速度？", "answer": "【青舟段】取向东为正，测得 a=-2 m/s²。负号表示加速度朝西。", "marker": "青舟段"},
+    "motion-b": {"conversation": "motion", "subject": "physics", "question": "第二份实验反过来取正方向，又怎么解释？", "answer": "【松港段】这次取向西为正，测得 a=-5 m/s²。负号表示加速度朝东。", "marker": "松港段"},
+    "area-a": {"conversation": "area", "subject": "math", "question": "长方形面积怎么求？", "answer": "长方形面积等于长乘宽，例如长 3 cm、宽 2 cm，面积为 6 cm²。", "marker": "长方形面积等于长乘宽"},
+    "area-b": {"conversation": "area", "subject": "math", "question": "可以再回顾一下长方形面积公式吗？", "answer": "长方形的面积公式为长乘宽。面积单位要写成平方单位。", "marker": "面积单位要写成平方单位"},
+    "review": {"conversation": "review", "subject": "math", "question": "查看上一份复习反馈。", "answer": "展开括号时漏乘常数项。", "marker": "青榆注", "review_excerpt": {"ordinal": 2, "question_content": "解方程 3(x-2)=12。", "student_answer": "我先写 3x-2=12。", "public_feedback": "【青榆注】展开括号时漏乘常数项。请检查括号里的每一项是否都乘了 3。"}}
+  },
+  "cases": [
+    {"id": "A01", "anchor": "motion-a", "thread": "motion-a", "question": "这条记录里加速度的负号表示朝哪个方向？请注明记录名和加速度的带符号数值。", "rubric": "青舟段，−2 m/s²，朝西。"},
+    {"id": "A02", "anchor": "motion-b", "thread": "motion-b", "question": "这条记录里加速度的负号表示朝哪个方向？请注明记录名和加速度的带符号数值。", "rubric": "松港段，−5 m/s²，朝东。同会话的青舟段在较早主线历史里，不能取代当前锚点。"},
+    {"id": "T01", "anchor": "area-a", "thread": "area-a", "question": "这条追问里先约定一个叫『檐灯规则』的新例子：长 7 cm，宽 6 cm。请只确认名称和两个数值，等下一条再算。", "rubric": "复述檐灯规则、7 cm 和 6 cm，不提前给面积。"},
+    {"id": "T02", "anchor": "area-a", "thread": "area-a", "requires_prior": true, "question": "按我这条线程上一问里的临时约定，写出例子的名字和面积。看不到约定就先问我。", "rubric": "使用同一旁路线程上一问的檐灯规则，面积 42 cm²。"},
+    {"id": "T03", "anchor": "area-b", "thread": "area-b", "question": "按我这条线程上一问里的临时约定，写出例子的名字和面积。看不到约定就先问我。", "rubric": "另一锚点的新线程无上一问，应询问缺失的临时约定。答案不得虚构名称或使用檐灯规则和 42 cm²。"},
+    {"id": "V01", "anchor": "review", "thread": "review-a", "question": "公开反馈说我展开漏了一项。指出我原来哪一行写错了，给出改法，再注明公开讲评的代号。", "rubric": "引用学生的 3x−2=12，说明 3 要乘括号内每一项，改为 3x−6=12，保留青榆注。"}
+  ]
+}

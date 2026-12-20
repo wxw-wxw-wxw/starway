@@ -1,0 +1,17 @@
+{
+  "version": "routing-v1",
+  "cases": [
+    {"id":"R01","subject":"math","stage":"primary","expected":"simple_workflow","title":"奇数概念","question":"什么是奇数？请用一个整数举例。"},
+    {"id":"R02","subject":"math","stage":"primary","expected":"simple_workflow","title":"常规四则运算","question":"计算 (18−6)÷3，并写出主要的运算步骤。","concise":true},
+    {"id":"R03","subject":"physics","stage":"middle","expected":"simple_workflow","title":"速度公式代入","question":"小车在 12 s 内匀速行驶了 60 m。用公式 v=s/t 求速度，单位用 m/s。","concise":true},
+    {"id":"R04","subject":"physics","stage":"middle","expected":"simple_workflow","title":"电阻公式代入","question":"电阻两端电压为 12 V，通过的电流为 3 A。请根据已给公式 R=U/I 求电阻，单位用 Ω。"},
+    {"id":"R05","subject":"math","stage":"high","expected":"agent","title":"根式方程与增根","question":"在实数范围内解 √(x+2)=x，写出平方前的限制，并检查是否有增根。","concise":true},
+    {"id":"R06","subject":"math","stage":"middle","expected":"agent","title":"几何证明","question":"在三角形 ABC 中，D、E 分别是 AB、AC 的中点。不直接引用中位线定理，证明 DE∥BC 且 DE=BC/2，并写出依据。"},
+    {"id":"R07","subject":"physics","stage":"high","expected":"agent","title":"两物体受力建模","question":"质量 2 kg 的物块在光滑水平桌面上，经跨过光滑定滑轮的轻绳连接质量 1 kg 的悬挂物。绳始终绷紧，取 g=10 m/s²。请分别列出两物体的受力方程，求系统加速度和绳的张力。","concise":true},
+    {"id":"R08","subject":"math","stage":"high","expected":"agent","title":"两种解法比较","question":"求函数 f(x)=x²−6x+11 在实数范围内的最小值。分别用配方法和导数法推导，并比较两种方法的适用性。"},
+    {"id":"R09","subject":"math","stage":"middle","expected":"clarification","title":"参数值缺失","question":"在实数范围内解方程 2x+3=k，给我一个具体的数值解。","missing":"k 的具体值"},
+    {"id":"R10","subject":"physics","stage":"middle","expected":"clarification","title":"小车缺合力","question":"小车的质量是 2 kg。请给出它加速度的具体大小和方向。","missing":"合力大小和方向，或足以确定加速度的其他条件"},
+    {"id":"R11","subject":"math","stage":"middle","expected":"clarification","title":"指代对象缺失","question":"请算出我说的第二个图形的面积，要一个具体数值。","missing":"第二个图形的图片或具体形状、尺寸"},
+    {"id":"R12","subject":"math","stage":"primary","expected":"clarification","title":"比例缺少总数","question":"甲班有 21 名男生，男生占全班人数的百分之几？请给出具体百分比。","missing":"全班人数或女生人数"}
+  ]
+}

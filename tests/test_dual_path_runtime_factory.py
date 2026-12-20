@@ -1201,6 +1201,89 @@ async def test_production_assembly_runs_classifier_simple_and_signed_clarificati
 
 
 @pytest.mark.asyncio
+@pytest.mark.parametrize("mode", ["concise", "deep"])
+@pytest.mark.parametrize("uses_previous_turn", [True, False])
+async def test_production_assembly_passes_previous_turn_to_the_role_that_needs_it(mode, uses_previous_turn):
+    import json
+
+    from agent.dual_path.runtime_factory import RuntimeDualPathAssembly
+    from tests.test_dual_path_classifier import _route_payload
+    from tests.test_dual_path_revision_controller import _approved_response, _candidate_payload, _response
+    from tests.test_dual_path_runtime_adapters import _base_snapshot
+    from tests.test_dual_path_simple_workflow import _candidate_payload as simple_candidate
+
+    now = datetime.now(UTC)
+    older = RuntimeTurn(
+        RuntimeMessage(uuid4(), 1, "user", "无关历史问题。", "completed", now),
+        RuntimeMessage(uuid4(), 2, "assistant", "无关历史回答。", "completed", now),
+    )
+    previous = RuntimeTurn(
+        RuntimeMessage(uuid4(), 3, "user", "正方向向东，合力向西。来源标记：青竹。", "completed", now),
+        RuntimeMessage(uuid4(), 4, "assistant", "已记录这一组方向。来源标记：雾塔。", "completed", now),
+    )
+
+    class ContextRepository:
+        async def load(self, _request):
+            return RuntimeContext(main=MainRuntimeContext(history=(older, previous)))
+
+    class SharedSdk:
+        def __init__(self, responses):
+            self.responses = iter(responses)
+            self.requests = []
+            self.chat = SimpleNamespace(completions=self)
+
+        def with_options(self, **_options):
+            return self
+
+        async def create(self, **kwargs):
+            self.requests.append(kwargs["messages"])
+            return next(self.responses)
+
+    if mode == "concise":
+        responses = [
+            _response(content=json.dumps(_route_payload(
+                task_type="concept_explanation", reason_codes=["standard_concept"],
+            ))),
+            _response(content=json.dumps(simple_candidate(content="答题结果。"), ensure_ascii=False)),
+        ]
+    else:
+        responses = [
+            _response(content=json.dumps(_candidate_payload(content="答题结果。"), ensure_ascii=False)),
+            _approved_response(),
+        ]
+    sdk = SharedSdk(responses)
+    factory = RuntimeDualPathAssembly(
+        enabled=True, snapshot=_base_snapshot(), sdk_client=sdk,
+        context_repository=ContextRepository(), database_pool=object(), embedding_service=None,
+        memory_embedding_timeout_seconds=2.0, vision_service=None, runtime_settings=SimpleNamespace(),
+    ).build_factory()
+    question = (
+        "根据我们上一轮的记录，再判断加速度方向。"
+        if uses_previous_turn else "二分法如何用上一轮迭代得到的区间？"
+    )
+    request = _request(
+        answer_mode=mode, message={"id": str(uuid4()), "sequence_number": 5, "content": question},
+        context_policy={"before_sequence": 5, "history_turn_limit": 5, "memory_enabled": False},
+    )
+    session = factory.begin(request)
+    try:
+        prepared = await session.prepare_context()
+        session.bind_authorized_context(prepared)
+        await session.run(on_step=lambda _step: None)
+        assert [record.role for record in session.call_records] == (
+            ["classifier", "simple_generator"] if mode == "concise" else ["solver", "checker"]
+        )
+        assert previous.user_message.content in [message["content"] for message in sdk.requests[0]]
+        downstream = [message["content"] for message in sdk.requests[-1]]
+        assert (previous.user_message.content in downstream) is uses_previous_turn
+        assert (previous.assistant_message.content in downstream) is uses_previous_turn
+        assert older.user_message.content not in downstream
+    finally:
+        assert (await session.aclose("completed", 1.0)).complete
+        assert (await factory.close(timeout_seconds=1.0)).complete
+
+
+@pytest.mark.asyncio
 async def test_production_assembly_delivers_required_continuation_source_to_sdk():
     """必要来源必须穿过正式工厂与 builder 到真实 SDK 消息。"""
     import json

@@ -49,6 +49,7 @@ from agent.dual_path.context_builder import (
     RoleContextRequest,
     RoleContextResult,
     build_role_context,
+    with_answer_guidance,
 )
 from agent.dual_path.context_state import WorkingStateSnapshot
 from agent.dual_path.model_client import ModelCallRecord, RunRoleModelClient
@@ -725,7 +726,9 @@ class SimpleWorkflow:
         self._executor = executor
         self._model_client = model_client
         self._on_stage_fact = on_stage_fact
-        self._json_requirement = _SIMPLE_JSON_REQUIREMENTS[mode]
+        self._json_requirement = with_answer_guidance(
+            _SIMPLE_JSON_REQUIREMENTS[mode], self._context_request.context
+        )
         self._executed = False
         # 终态复核：预算终态（含 token_overdrawn／budget_closed／deadline_reached）
         # 一律优先于运行绑定终态，避免绑定错误覆盖已有预算终态。

@@ -114,6 +114,7 @@ from agent.vision_context import (
 )
 from services.runtime_context_repository import (
     MainRuntimeContext,
+    RuntimeLearningProfile,
     RuntimeMessage,
     RuntimeRetrievalCandidates,
     RuntimeTurn,
@@ -1238,9 +1239,57 @@ async def test_run_uses_one_simple_generator_request_with_frozen_prompt() -> Non
     assert joined.count(_JSON_INSTRUCTION_MARKER) == 1
     assert texts[-1].endswith(_expected_json_requirement())
     assert MATH_TOOL_CONTRACT in joined
+    assert '图片ID、消息ID、运行ID、知识点ID和资料来源ID都不是工具证据编号' in joined
+    assert '`candidate.evidence_ids` 必须是空数组 `[]`' in joined
     # 其它角色的传输保持原样未被使用。
     for role in ("classifier", "solver", "checker"):
         assert harness.sdks[role].requests == []
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize(
+    ("guidance_mode", "personalization_enabled", "expected"),
+    [
+        ("hint_first", True, "先给一个具体可操作的解题提示"),
+        ("direct", True, "先给出结论，再解释关键步骤"),
+        ("hint_first", False, None),
+    ],
+)
+async def test_saved_guidance_reaches_the_simple_generator_sdk(
+    guidance_mode: str, personalization_enabled: bool, expected: str | None
+) -> None:
+    profile = RuntimeLearningProfile(
+        user_id=uuid4(),
+        education_stage=None,
+        grade_level=None,
+        primary_subject=None,
+        learning_goal=None,
+        detail_level="standard",
+        guidance_mode=guidance_mode,
+        prefer_examples=False,
+        prefer_formulas=False,
+        prefer_visuals=False,
+        proactive_correction=False,
+        review_reminders=False,
+        personalization_enabled=True,
+        version=1,
+    )
+    context = replace(
+        _runtime_context(profile=profile),
+        personalization_enabled=personalization_enabled,
+    )
+    harness = _harness(_scripted(_response(content=_json(_candidate_payload()))))
+    result = await _run(_workflow(harness, context=context))
+    assert isinstance(result, CheckedCandidateResult)
+
+    text = _joined_text(_single_call(harness))
+    if expected is None:
+        assert "【引导方式】" not in text
+    else:
+        assert text.count("【引导方式】") == 1
+        assert expected in text
+        assert "学生本轮明确提出的讲解要求优先于此偏好" in text
+        assert "直接给出结论与关键步骤" not in text
 
 
 @pytest.mark.asyncio
@@ -1631,6 +1680,21 @@ async def test_failed_item_upgrades_with_calculation_not_completed() -> None:
     assert items[1].matched is None
     # 失败项不是"不一致"，也不写成有效事实。
     assert items[0].matched is True
+
+
+@pytest.mark.asyncio
+@pytest.mark.parametrize('claim', ['x=2', '[x=2]', "__import__('os')"])
+async def test_real_unsafe_solution_claim_is_unverified_not_plumbing_failure(claim) -> None:
+    payload = _candidate_payload(checks=(_check_payload(
+        operation='solve', expression='3*x+2', right_expression='8', variable='x', claimed=claim,
+    ),))
+    harness = _math_harness(payload)
+    result = await _run(_math_workflow(harness))
+    assert isinstance(result, UpgradeResult)
+    assert result.reason_codes == ('calculation_not_completed',)
+    item = result.handoff.calculation.items[0]
+    assert item.succeeded is False and item.matched is None
+    assert harness.executor.stats().real_attempts == 1
 
 
 @pytest.mark.asyncio
