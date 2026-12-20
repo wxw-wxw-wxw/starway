@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref } from 'vue'
+import { computed, ref, watch, onUnmounted } from 'vue'
 import { Fold, Expand } from '@element-plus/icons-vue'
 
 import { useRoute } from 'vue-router'
@@ -14,7 +14,19 @@ import AppSidebar from './AppSidebar.vue'
 
 const session = useSession()
 const route = useRoute()
-const sidebarCollapsed = ref(false)
+const compact = window.matchMedia('(max-width: 800px)')
+const sidebarCollapsed = ref(compact.matches)
+function syncSidebar() {
+  sidebarCollapsed.value = compact.matches
+}
+compact.addEventListener('change', syncSidebar)
+onUnmounted(() => compact.removeEventListener('change', syncSidebar))
+watch(
+  () => route.path,
+  () => {
+    if (compact.matches) sidebarCollapsed.value = true
+  },
+)
 const inAi = computed(() => route.path === '/app/ai')
 
 const authenticated = computed(() => session.isAuthenticated.value)
@@ -41,7 +53,9 @@ const notice = computed(() => {
     :class="{ 'app-shell--collapsed': sidebarCollapsed, 'app-shell--ai': inAi }"
   >
     <div class="app-shell__brand">
-      <span class="app-shell__brand-label">Starway <small>学习空间</small></span>
+      <span class="app-shell__brand-label starway-brand"
+        ><img src="@/assets/starway.svg" alt="" />Starway</span
+      >
       <button
         class="sidebar-toggle"
         type="button"

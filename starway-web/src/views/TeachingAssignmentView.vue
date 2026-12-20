@@ -12,6 +12,7 @@ import {
   isGradable,
 } from '@/api/assignments/enums'
 import type { AssignmentStatusTarget } from '@/api/assignments/enums'
+import type { ManagedAttemptDetail } from '@/api/assignments/parse'
 import {
   localInputToRfc3339,
   rfc3339ToLocalInput,
@@ -436,6 +437,40 @@ watch(
   { immediate: true },
 )
 
+function acceptGradedAttempt(updated: ManagedAttemptDetail): void {
+  const history = attempts.state.data
+  if (history?.id === updated.submission.id) {
+    attempts.setData({
+      ...history,
+      attempts: history.attempts.map((attempt) =>
+        attempt.id === updated.attempt.id && attempt.version <= updated.attempt.version
+          ? updated.attempt
+          : attempt,
+      ),
+    })
+  }
+  const list = submissions.state.data
+  if (list !== null) {
+    submissions.setData({
+      ...list,
+      items: list.items.map((item) =>
+        item.submissionId === updated.submission.id &&
+        item.latestAttemptId === updated.attempt.id &&
+        item.submissionVersion <= updated.submission.version
+          ? {
+              ...item,
+              submissionVersion: updated.submission.version,
+              latestAttemptStatus: updated.attempt.status,
+              score: updated.attempt.score,
+              gradePublished: updated.attempt.gradePublishedAt !== null,
+              attachmentCount: updated.attempt.attachments.length,
+            }
+          : item,
+      ),
+    })
+  }
+}
+
 async function onGrade(): Promise<void> {
   const current = detail.state.data
   if (current === null || !canGrade.value) {
@@ -483,6 +518,7 @@ async function onGrade(): Promise<void> {
     }
     fillGradeForm(updated)
     detail.setData(updated)
+    acceptGradedAttempt(updated)
     gradeNotice.value = '已保存评分。注意：评分不等于发布，学生此时还看不到。'
   } catch (error) {
     if (!selectionGuard.settled(ticket)) {
@@ -522,6 +558,7 @@ async function onPublish(): Promise<void> {
   publishNotice.value = ''
   publishError.value = ''
   const ownKey = `publish:${assignmentId.value}`
+  const publishedSelection = selectionKey.value
   const opId = pendingOps.begin(ownKey)
   try {
     const result = await api.publishGrades(assignmentId.value, ticket.scope)
@@ -530,8 +567,10 @@ async function onPublish(): Promise<void> {
     }
     // 0 是合法成功：说清楚「没有可发布的次数」，而不是报错或假造数量。
     publishNotice.value = publishResultMessage(result.publishedCount)
-    await submissions.load()
-    await refreshDetail()
+    if (selectionKey.value === publishedSelection) {
+      gradeNotice.value = ''
+    }
+    await Promise.all([submissions.load(), attempts.load(), refreshDetail()])
   } catch (error) {
     if (!assignmentGuard.settled(ticket)) {
       return

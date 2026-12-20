@@ -16,6 +16,10 @@ export function roleLabelFor(role: UserRole): string {
   return ROLE_LABELS[role]
 }
 
+export function canUsePolaris(role: UserRole | undefined): boolean {
+  return role === 'student' || role === 'teacher'
+}
+
 export function statusLabelFor(status: UserStatus): string {
   return STATUS_LABELS[status]
 }

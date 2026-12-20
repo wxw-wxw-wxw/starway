@@ -7,7 +7,7 @@ import { createPinStore } from '@/pin/store'
 import { pinKey } from '@/pin/usePin'
 import { createSideStore } from '@/side/store'
 import { sideKey } from '@/side/useSide'
-import { parseSideThread } from '@/api/side/parse'
+import { parseSideInteraction, parseSideThread } from '@/api/side/parse'
 import { createAiApi } from '@/api/ai/aiApi'
 import { sessionKey } from '@/auth/useSession'
 import { createWorkbench } from '@/workbench/store'
@@ -794,5 +794,23 @@ describe('D6 分页与线程入口闭环', () => {
     const wrapper = panel(side)
     await flushPromises()
     expect(wrapper.text()).toContain('这条会话的线程列表')
+  })
+
+  it('新权威追问接纳后，显示已载入数量而不是旧分页快照的总数', async () => {
+    const { session } = await courseHarness('student', {
+      [TP]: () => jsonResponse(sideThread(), 201),
+      [IP]: empty,
+    })
+    const side = createSideStore(session)
+    await side.openThreadFor(C, 'msg-anchor-1')
+    const wrapper = panel(side)
+    // 当前运行读回了新轮次，但最近一次历史列表仍然是创建前的空快照。
+    side.state.interactions = [parseSideInteraction(sideInteraction())]
+    expect(side.state.historyTotal).toBe(0)
+    await flushPromises()
+    expect(wrapper.text()).toContain('已载入 1 条追问。')
+    expect(wrapper.text()).not.toContain('共 0 条追问。')
+    wrapper.unmount()
+    side.dispose()
   })
 })

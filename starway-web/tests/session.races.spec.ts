@@ -287,9 +287,15 @@ describe('读取路径的刷新协调', () => {
 })
 
 describe('登录凭据不进入持久化', () => {
-  it('登录过程不写 localStorage / sessionStorage', async () => {
+  it('登录只保存无身份的协调标记，不持久化任何登录凭据', async () => {
     await signedInStore()
-    expect(window.localStorage.length).toBe(0)
+    expect(window.localStorage.length).toBe(1)
+    expect(window.localStorage.key(0)).toBe('starway.auth-intent-revision.v1')
+    const marker = window.localStorage.getItem('starway.auth-intent-revision.v1') ?? ''
+    expect(marker).toMatch(/^[a-z0-9]+-[a-z0-9]+$/)
+    expect(marker).not.toContain(LOGIN_PASSWORD)
+    expect(marker).not.toContain(LOGIN_USERNAME)
+    expect(marker).not.toContain(ACCESS_TOKEN)
     expect(window.sessionStorage.length).toBe(0)
   })
 

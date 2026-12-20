@@ -175,6 +175,141 @@ describe('课程广场按后端课程 UUID 查询', () => {
   })
 })
 
+describe('课程广场按课程名称和教师信息搜索', () => {
+  it.each([
+    ['course_name', '算法'],
+    ['teacher_id', COURSE_ID_B],
+  ])('把 %s 查询和分页参数发给后端', async (field, keyword) => {
+    const path = `/api/v1/courses?limit=20&offset=0&search_by=${field}&q=${encodeURIComponent(keyword)}`
+    const { wrapper, stub } = await square({
+      [path]: () =>
+        jsonResponse(coursePage([course({ title: '搜索命中的课', status: 'published' })])),
+    })
+    await wrapper.get('#course-search-by').setValue(field)
+    await wrapper.get('#course-id-search').setValue(` ${keyword} `)
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(stub.callsTo(path)).toHaveLength(1)
+    expect(wrapper.text()).toContain('搜索命中的课')
+  })
+
+  it('教师姓名默认完全匹配，可以在同一个入口切换到包含', async () => {
+    const base = `/api/v1/courses?limit=20&offset=0&search_by=teacher_name&q=${encodeURIComponent('陈老师')}`
+    const exact = `${base}&match=exact`
+    const partial = `${base}&match=partial`
+    const { wrapper, stub } = await square({
+      [exact]: () => jsonResponse(coursePage([])),
+      [partial]: () =>
+        jsonResponse(coursePage([course({ title: '包含搜索命中的课', status: 'published' })])),
+    })
+    await wrapper.get('#course-search-by').setValue('teacher_name')
+    expect(wrapper.get('#teacher-name-match').element).toHaveProperty('value', 'exact')
+    await wrapper.get('#course-id-search').setValue('陈老师')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(stub.callsTo(exact)).toHaveLength(1)
+    expect(wrapper.text()).toContain('未找到可展示')
+
+    await wrapper.get('#teacher-name-match').setValue('partial')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(stub.callsTo(partial)).toHaveLength(1)
+    expect(wrapper.text()).toContain('包含搜索命中的课')
+  })
+
+  it('翻页保留已提交的关键词，即使下一页为空也能返回', async () => {
+    const fullPage = Array.from({ length: 20 }, (_, index) =>
+      course({
+        id: `${COURSE_ID.slice(0, -3)}${String(index).padStart(3, '0')}`,
+        status: 'published',
+      }),
+    )
+    const searchPath = (offset: number) =>
+      `/api/v1/courses?limit=20&offset=${offset}&search_by=course_name&q=Go`
+    const { wrapper, stub } = await square({
+      [searchPath(0)]: () => jsonResponse(coursePage(fullPage)),
+      [searchPath(20)]: () => jsonResponse(coursePage([], 20, 20)),
+    })
+    await wrapper.get('#course-search-by').setValue('course_name')
+    await wrapper.get('#course-id-search').setValue('Go')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    // 尚未重新提交的输入不能改变分页的查询条件。
+    await wrapper.get('#course-id-search').setValue('Python')
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === '下一页')!
+      .trigger('click')
+    await flushPromises()
+    expect(stub.callsTo(searchPath(20))).toHaveLength(1)
+    expect(wrapper.text()).toContain('未找到可展示')
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === '上一页')!
+      .trigger('click')
+    await flushPromises()
+    expect(stub.callsTo(searchPath(0))).toHaveLength(2)
+  })
+
+  it('可直达第 20 页，之后用游标前进和后退，改搜索会回到第 1 页', async () => {
+    const page1 = '/api/v1/courses?limit=20&offset=0&search_by=course_name&q=Go'
+    const page20 = '/api/v1/courses?limit=20&offset=380&search_by=course_name&q=Go'
+    const page21 = '/api/v1/courses?limit=20&cursor=cursor_21&search_by=course_name&q=Go'
+    const page22 = '/api/v1/courses?limit=20&cursor=cursor_22&search_by=course_name&q=Go'
+    const changedSearch = '/api/v1/courses?limit=20&offset=0&search_by=course_name&q=Python'
+    const data = (title: string) => [course({ title, status: 'published' })]
+    const { wrapper, stub } = await square({
+      [page1]: () => jsonResponse(coursePage(data('Go 第 1 页'))),
+      [page20]: () =>
+        jsonResponse({ ...coursePage(data('Go 第 20 页'), 20, 380), next_cursor: 'cursor_21' }),
+      [page21]: () =>
+        jsonResponse({ ...coursePage(data('Go 第 21 页')), next_cursor: 'cursor_22' }),
+      [page22]: () => jsonResponse(coursePage(data('Go 第 22 页'))),
+      [changedSearch]: () => jsonResponse(coursePage(data('Python 第 1 页'))),
+    })
+    const selectPage = () => wrapper.get('#course-page')
+    const button = (text: string) =>
+      wrapper.findAll('button').find((entry) => entry.text() === text)!
+    await wrapper.get('#course-search-by').setValue('course_name')
+    const input = wrapper.get('#course-id-search')
+    await input.setValue('Go')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+
+    expect(selectPage().findAll('option')).toHaveLength(20)
+    await selectPage().setValue('20')
+    await flushPromises()
+    expect(stub.callsTo(page20)).toHaveLength(1)
+    expect(wrapper.text()).toContain('Go 第 20 页')
+    await button('下一页').trigger('click')
+    await flushPromises()
+    expect(stub.callsTo(page21)).toHaveLength(1)
+    expect(wrapper.text()).toContain('Go 第 21 页')
+    expect((selectPage().element as HTMLSelectElement).value).toBe('21')
+    await button('下一页').trigger('click')
+    await flushPromises()
+    expect(stub.callsTo(page22)).toHaveLength(1)
+    expect(button('下一页').attributes('disabled')).toBeDefined()
+    await button('上一页').trigger('click')
+    await flushPromises()
+    expect(stub.callsTo(page21)).toHaveLength(2)
+    await button('上一页').trigger('click')
+    await flushPromises()
+    expect(stub.callsTo(page20)).toHaveLength(2)
+    await button('下一页').trigger('click')
+    await flushPromises()
+    expect(stub.callsTo(page21)).toHaveLength(3)
+
+    await input.setValue('Python')
+    await wrapper.get('form').trigger('submit')
+    await flushPromises()
+    expect(stub.callsTo(changedSearch)).toHaveLength(1)
+    expect((selectPage().element as HTMLSelectElement).value).toBe('1')
+    expect(wrapper.text()).toContain('Python 第 1 页')
+  })
+})
+
 describe('只读健康检查', () => {
   it('真实状态组件展示依赖及本机日志命令，不展示额外敏感字段', async () => {
     createFetchStub(() => jsonResponse({ ...health(), private_value: 'SYNTHETIC-DO-NOT-RENDER' }))

@@ -244,7 +244,7 @@ export function createReviewSessionStore(
   /** 在途/未确认意图与失败父运行按「认证作用域 + 场次」跨页面挂载保留。 */
   const intentKey = `session:${sessionId}`
   /** 稳定认证所有权：同一 SessionStore + 同一认证代次内跨页面挂载一致。 */
-  let authEpoch = reviewIntentsEpoch(session, session.generation.value)
+  let authEpoch = reviewIntentsEpoch(session, session.generation.value, session.state.user?.id)
   let intentOwner: IntentOwner | null = null
   /** 操作票据：旧身份/旧动作的 finally 不能解锁新动作。 */
   let actionSeq = 0
@@ -414,6 +414,7 @@ export function createReviewSessionStore(
     const opId = nextReviewOpId()
     // 另一个页面/另一笔操作已经拥有这个键：不能覆盖，也不能再发一份。
     if (!saveReviewIntent(intentKey, authEpoch, opId, 'inflight', next)) {
+      state.actionError = '已有未确认操作或无法保存恢复记录；本次请求未发出，请先核对。'
       return false
     }
     intentOwner = { authEpoch, opId }
@@ -1545,7 +1546,7 @@ export function createReviewSessionStore(
     activeActionId = null
     sideSeq += 1
     // 认证作用域变化：跨页面保留的在途/未确认意图与失败父运行整体清空。
-    authEpoch = reviewIntentsEpoch(session, session.generation.value)
+    authEpoch = reviewIntentsEpoch(session, session.generation.value, session.state.user?.id)
     intentOwner = null
     failedOwner = null
     const ticket = activeStream

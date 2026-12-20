@@ -311,7 +311,8 @@ async function onDelete(): Promise<void> {
             回到更新的追问
           </el-button>
         </div>
-        <p class="field-hint">共 {{ state.historyTotal }} 条追问。</p>
+        <!-- 新轮次可以先于下一次分页查询被权威接纳；旧 total 不能冒充当前总数。 -->
+        <p class="field-hint">已载入 {{ state.interactions.length }} 条追问。</p>
       </template>
     </template>
 

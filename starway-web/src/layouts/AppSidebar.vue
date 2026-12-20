@@ -2,9 +2,11 @@
 import { computed } from 'vue'
 import { useRoute } from 'vue-router'
 import {
+  Collection,
+  Compass,
   House,
+  SetUp,
   Reading,
-  ChatLineRound,
   Notebook,
   Clock,
   Setting,
@@ -13,7 +15,9 @@ import {
 } from '@element-plus/icons-vue'
 
 import type { UserRole } from '@/api/contracts'
+import { canUsePolaris } from '@/auth/roles'
 import { useSession } from '@/auth/useSession'
+import PolarisMark from '@/components/PolarisMark.vue'
 import ConversationNav from '@/components/ai/ConversationNav.vue'
 import { useWorkbench } from '@/workbench/useWorkbench'
 
@@ -40,10 +44,7 @@ const homeItem = computed<NavItem | null>(() => {
 })
 
 /** 入口只是体验：真正的授权判定在后端，管理员拿到的是说明页。 */
-const canUseAi = computed(() => {
-  const role = session.state.user?.role
-  return role === 'student' || role === 'teacher'
-})
+const canUseAi = computed(() => canUsePolaris(session.state.user?.role))
 
 /** 复习中心只面向学生；教师/管理员没有入口，直达路由由角色守卫和后端共同拒绝。 */
 const isStudent = computed(() => session.state.user?.role === 'student')
@@ -89,21 +90,24 @@ const courseItems = computed<NavItem[]>(() => {
         :aria-label="item.label"
         active-class="is-active"
       >
-        <el-icon><Reading /></el-icon><span class="app-sidebar__label">{{ item.label }}</span>
+        <el-icon
+          ><Compass v-if="item.to === '/app/courses'" /><Collection
+            v-else-if="item.to === '/app/my-courses'" /><Reading v-else /></el-icon
+        ><span class="app-sidebar__label">{{ item.label }}</span>
       </RouterLink>
     </template>
 
     <template v-if="canUseAi">
-      <p class="app-sidebar__section">AI</p>
+      <p class="app-sidebar__section">智能助教</p>
       <div class="app-sidebar__ai-row">
         <RouterLink
           class="app-sidebar__link"
           to="/app/ai"
           active-class="is-active"
-          title="AI 工作台"
-          aria-label="AI 工作台"
+          title="Polaris"
+          aria-label="Polaris"
         >
-          <el-icon><ChatLineRound /></el-icon><span class="app-sidebar__label">AI 工作台</span>
+          <el-icon><PolarisMark /></el-icon><span class="app-sidebar__label">Polaris</span>
         </RouterLink>
         <el-button
           v-if="inAi"
@@ -128,7 +132,7 @@ const courseItems = computed<NavItem[]>(() => {
         title="学习偏好"
         aria-label="学习偏好"
       >
-        <el-icon><Notebook /></el-icon><span class="app-sidebar__label">学习偏好</span>
+        <el-icon><SetUp /></el-icon><span class="app-sidebar__label">学习偏好</span>
       </RouterLink>
       <RouterLink
         class="app-sidebar__link"

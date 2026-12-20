@@ -12,6 +12,7 @@ import {
 import type { ReviewSessionSummary } from '@/api/review/parse'
 import { useSession } from '@/auth/useSession'
 import StateBlock from '@/components/StateBlock.vue'
+import RecoveryWarning from '@/components/RecoveryWarning.vue'
 import { createPlanStore } from '@/review/planStore'
 import { provideReviewPlan } from '@/review/useReview'
 import { formatDateTime } from '@/utils/format'
@@ -179,6 +180,7 @@ function resultLabel(summary: ReviewSessionSummary): string {
           {{ state.reconcileNotice }}
         </p>
 
+        <RecoveryWarning />
         <!-- 未确认的计划写/开始：冻结事实与恢复入口 -->
         <section v-if="state.unresolved !== null" class="review-card" aria-label="未确认的操作">
           <h2>有一次「{{ unresolvedLabel }}」的结果还没确认</h2>

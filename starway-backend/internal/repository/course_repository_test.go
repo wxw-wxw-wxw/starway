@@ -3,6 +3,7 @@ package repository
 import (
 	"context"
 	"errors"
+	"slices"
 	"strings" // 识别需要暂停的课程行锁查询。
 	"sync"    // 确保测试中的暂停信号只释放一次。
 	"testing"
@@ -757,6 +758,57 @@ func TestCourseRepository_ListByTeacher_Empty(
 			"expected no courses, got %d",
 			len(courses),
 		)
+	}
+}
+
+func TestCourseRepository_SearchPublished(t *testing.T) {
+	pool := setupCourseListTestDB(t)
+	repo := NewCourseRepository(pool)
+	chenID := createTestTeacher(t, pool, "陈老师_Alpha")
+	otherID := createTestTeacher(t, pool, "陈老师XAlpha")
+	older := createTestCourseForList(t, pool, repo, chenID, "Go_100% 入门")
+	newer := createTestCourseForList(t, pool, repo, chenID, "高等数学")
+	other := createTestCourseForList(t, pool, repo, otherID, "GoX100Y 入门")
+	draft := createTestCourseForList(t, pool, repo, chenID, "Go_100% 草稿")
+	archived := createTestCourseForList(t, pool, repo, chenID, "Go_100% 归档")
+	created := time.Now().UTC()
+	setTestCourseCreatedAt(t, pool, older.ID, created.Add(-time.Minute))
+	setTestCourseCreatedAt(t, pool, newer.ID, created)
+	for _, course := range []*model.Course{older, newer, other} {
+		setTestCourseStatus(t, pool, course.ID, model.CourseStatusPublished)
+	}
+	setTestCourseStatus(t, pool, draft.ID, model.CourseStatusDraft)
+	setTestCourseStatus(t, pool, archived.ID, model.CourseStatusArchived)
+
+	for _, test := range []struct {
+		name   string
+		search model.CourseSearch
+		offset int
+		want   []string
+	}{
+		{"course title and literal wildcards", model.CourseSearch{Field: model.CourseSearchByName, Keyword: "gO_100%"}, 0, []string{older.ID}},
+		{"partial teacher username, case and ordering", model.CourseSearch{Field: model.CourseSearchByTeacherName, Keyword: "陈老师_aLp", Match: model.TeacherNameMatchPartial}, 0, []string{newer.ID, older.ID}},
+		{"exact teacher username", model.CourseSearch{Field: model.CourseSearchByTeacherName, Keyword: "陈老师_Alpha", Match: model.TeacherNameMatchExact}, 0, []string{newer.ID, older.ID}},
+		{"exact username does not match a prefix", model.CourseSearch{Field: model.CourseSearchByTeacherName, Keyword: "陈老师", Match: model.TeacherNameMatchExact}, 0, nil},
+		{"exact username is case sensitive", model.CourseSearch{Field: model.CourseSearchByTeacherName, Keyword: "陈老师_alpha", Match: model.TeacherNameMatchExact}, 0, nil},
+		{"teacher ID and pagination", model.CourseSearch{Field: model.CourseSearchByTeacherID, Keyword: strings.ToUpper(chenID)}, 1, []string{older.ID}},
+		{"missing course title", model.CourseSearch{Field: model.CourseSearchByName, Keyword: "不存在的课程"}, 0, nil},
+		{"missing teacher username", model.CourseSearch{Field: model.CourseSearchByTeacherName, Keyword: "不存在的老师"}, 0, nil},
+		{"missing teacher ID", model.CourseSearch{Field: model.CourseSearchByTeacherID, Keyword: "00000000-0000-0000-0000-000000000001"}, 0, nil},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			courses, err := repo.SearchPublished(t.Context(), test.search, 20, test.offset)
+			if err != nil {
+				t.Fatal(err)
+			}
+			ids := make([]string, 0, len(courses))
+			for _, course := range courses {
+				ids = append(ids, course.ID)
+			}
+			if !slices.Equal(ids, test.want) {
+				t.Fatalf("got course IDs %v, want %v", ids, test.want)
+			}
+		})
 	}
 }
 

@@ -203,6 +203,9 @@ type StartReviewInput struct {
 type SubmitReviewAnswerInput struct {
 	Answer string
 
+	// ItemID is set by the item-addressed entry point, not by JSON input.
+	ItemID string
+
 	// RequestID 是本次评价运行的幂等编号，由调用方生成。
 	RequestID string
 }
@@ -488,6 +491,7 @@ func (s *ReviewSessionService) SubmitReviewAnswer(
 		repository.SubmitReviewAnswerInput{
 			UserID:      userID,
 			SessionID:   sessionID,
+			ItemID:      input.ItemID,
 			Answer:      answer,
 			RequestID:   requestID,
 			SubmittedAt: s.reviewSessionNow(),
@@ -513,10 +517,32 @@ func (s *ReviewSessionService) SubmitReviewAnswerForItem(
 
 	active, err := s.GetActiveReviewSession(ctx, userID)
 	if err != nil {
-		return nil, err
+		if !errors.Is(err, repository.ErrReviewSessionNotFound) {
+			return nil, err
+		}
+		// An exact answer replay may arrive after the session has completed.
+		// Resolve only through an already authorized, owned request context.
+		store, storeErr := s.getActiveReviewSessionStore(ctx, userID)
+		if storeErr != nil {
+			return nil, storeErr
+		}
+		requestID, requestErr := normalizeAgentRequestID(input.RequestID)
+		if requestErr != nil {
+			return nil, ErrInvalidReviewRequestID
+		}
+		existing, lookupErr := store.GetRunContext(ctx, userID, requestID)
+		if lookupErr != nil {
+			return nil, lookupErr
+		}
+		if existing == nil || existing.Item.ID != itemID || existing.Run.Mode != model.AgentRunModeReviewEvaluate {
+			return nil, repository.ErrReviewSessionNotFound
+		}
+		input.ItemID = itemID
+		return s.SubmitReviewAnswer(ctx, userID, existing.Session.ID, input)
 	}
 	for index := range active.Items {
 		if active.Items[index].ID == itemID {
+			input.ItemID = itemID
 			return s.SubmitReviewAnswer(
 				ctx,
 				userID,

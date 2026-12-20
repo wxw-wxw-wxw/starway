@@ -29,6 +29,8 @@ import type {
 } from '@/api/http'
 
 import { hasReadableCsrfCookie } from './csrf'
+import { clearPrivateRecovery } from './privateRecovery'
+import { createCookieCoordinator } from './cookieCoordinator'
 
 /**
  * 会话相位。刻意不用单个 isLoggedIn 布尔值：
@@ -128,6 +130,8 @@ export interface AuthedStreamOptions {
 }
 
 export interface SessionStore {
+  /** Release browser coordination resources when an app instance is disposed. */
+  dispose?: () => void
   readonly state: SessionState
   readonly isAuthenticated: ComputedRef<boolean>
   readonly hasPendingLogout: ComputedRef<boolean>
@@ -288,6 +292,9 @@ export function createSessionStore(): SessionStore {
 
   /** 对外广播的代次（见 SessionStore.generation）。 */
   const generation = ref(0)
+  const cookieCoordinator = createCookieCoordinator(() => {
+    invalidateIdentity('另一个标签页更改了登录状态；本页私有内容已清除，请重新确认登录。')
+  })
 
   let bootstrapPromise: Promise<void> | null = null
 
@@ -340,7 +347,13 @@ export function createSessionStore(): SessionStore {
       if (generation !== epoch) {
         return COOKIE_OP_CANCELLED
       }
-      return await operation()
+      return await cookieCoordinator.run(
+        async () => {
+          if (generation !== epoch) return COOKIE_OP_CANCELLED
+          return operation()
+        },
+        () => COOKIE_OP_CANCELLED,
+      )
     }
     const result = cookieOpChain.then(run, run)
     cookieOpChain = result.then(
@@ -356,7 +369,8 @@ export function createSessionStore(): SessionStore {
    * 同时中止全部存活作用域：换了账号/会话之后，旧页面在途的读取必须被真正取消，
    * 而不是只靠 isCurrent() 忽略结果。
    */
-  function beginGeneration(): number {
+  function beginGeneration(preserveSavedRecovery = false): number {
+    clearPrivateRecovery(preserveSavedRecovery)
     epoch += 1
     activeSecurityOperation = null
     state.securityPending = false
@@ -390,7 +404,7 @@ export function createSessionStore(): SessionStore {
     return {
       generation,
       signal: controller.signal,
-      isCurrent: () => !disposed && generation === epoch,
+      isCurrent: () => !disposed && cookieCoordinator.isCurrent() && generation === epoch,
       dispose: () => {
         if (disposed) {
           return
@@ -428,7 +442,7 @@ export function createSessionStore(): SessionStore {
    * 并且必须通过代次校验，否则旧结果不得恢复任何人。
    */
   function publishIdentity(profile: UserProfile, token: string, generation: number): boolean {
-    if (generation !== epoch) {
+    if (!cookieCoordinator.isCurrent() || generation !== epoch) {
       return false
     }
     accessToken = token
@@ -552,7 +566,8 @@ export function createSessionStore(): SessionStore {
 
   function retryRestore(): Promise<void> {
     // 显式的用户动作，不是自动重试：只有点了「重试恢复」才再走一次。
-    beginGeneration()
+    // 恢复暂时失败不等于换账号；仍须 /me 确认同一账号后才能恢复记录。
+    beginGeneration(true)
     bootstrapPromise = doBootstrap()
     return bootstrapPromise
   }
@@ -581,6 +596,7 @@ export function createSessionStore(): SessionStore {
 
     // 立刻作废旧代次：旧的 refresh / /me / 登录结果不得恢复任何人、覆盖新账号或触发导航。
     const generation = beginGeneration()
+    cookieCoordinator.announceIdentityChange()
     accessToken = null
     state.user = null
     state.unconfirmedKind = null
@@ -644,6 +660,7 @@ export function createSessionStore(): SessionStore {
 
     const generation = epoch
     const operationId = ++nextSecurityOperation
+    cookieCoordinator.announceIdentityChange()
     activeSecurityOperation = operationId
     state.securityPending = true
     state.notice = ''
@@ -810,6 +827,7 @@ export function createSessionStore(): SessionStore {
     if (state.logoutPending) {
       return { status: 'unconfirmed', message: '正在退出，请稍候。' }
     }
+    cookieCoordinator.announceIdentityChange()
 
     if (!isAuthenticated.value) {
       // 当下没有已认证会话，但可能有一个还没落地的登录结果在途。
@@ -901,7 +919,9 @@ export function createSessionStore(): SessionStore {
   ): Promise<HttpResult> {
     const generation = epoch
     const scopeCurrent = (): boolean =>
-      generation === epoch && (scope === undefined || scope.isCurrent())
+      cookieCoordinator.isCurrent() &&
+      generation === epoch &&
+      (scope === undefined || scope.isCurrent())
 
     const initialToken = accessToken
     if (initialToken === null) {
@@ -1090,6 +1110,11 @@ export function createSessionStore(): SessionStore {
   }
 
   return {
+    dispose: () => {
+      beginGeneration()
+      resetStateToAnonymous()
+      cookieCoordinator.close()
+    },
     state,
     isAuthenticated,
     hasPendingLogout,

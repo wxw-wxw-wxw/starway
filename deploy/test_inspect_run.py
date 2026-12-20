@@ -1,6 +1,7 @@
 """Offline tests for the bounded, read-only Runtime log query."""
 
 import importlib.util
+import ast
 import contextlib
 import io
 import json
@@ -21,6 +22,111 @@ ROOT = Path(__file__).resolve().parents[1]
 
 
 class InspectRunTests(unittest.TestCase):
+    def test_calculation_failure_roundtrip_and_strict_bounds(self):
+        source_text=(ROOT/'starway-agent/agent/calculation_contract.py').read_text(encoding='utf-8')
+        tree=ast.parse(source_text)
+        producer=next(ast.literal_eval(node.value) for node in tree.body
+            if isinstance(node,ast.AnnAssign) and isinstance(node.target,ast.Name) and node.target.id=='CALCULATION_FAILURE_MESSAGES')
+        self.assertEqual(inspect_run._CALCULATION_CODES,set(producer))
+        event={'schema_version':1,'timestamp':'2026-10-22T00:00:00Z',
+            'request_id':'10000000-0000-4000-8000-000000000001','run_id':'20000000-0000-4000-8000-000000000002',
+            'seq':1,'elapsed_ms':0,'event':'calculation_failure','role':'checker','sequence':2,'replayed':False,
+            'items':[{'index':1,'operation':'simplify','reason':'scope_unproven'}]}
+        variants=[event]
+        for bad in (True,0,17):
+            row=json.loads(json.dumps(event));row['items'][0]['index']=bad;variants.append(row)
+        for bad in ('PRIVATE_REASON',True):
+            row=json.loads(json.dumps(event));row['items'][0]['reason']=bad;variants.append(row)
+        row=json.loads(json.dumps(event));row['items'][0]['expression']='PRIVATE_EXPRESSION';variants.append(row)
+        row=json.loads(json.dumps(event));row['items']*=17;variants.append(row)
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            target=Path(directory)/'answer_diagnostic.jsonl'
+            source=inspect_run._CONTAINER_READER.replace('Path("/app/logs")',f'Path({directory!r})')
+            for index,row in enumerate(variants):
+                target.write_text(json.dumps(row)+'\n',encoding='utf-8')
+                out=io.StringIO()
+                with patch('sys.argv',['-c','--run-id',event['run_id']]),contextlib.redirect_stdout(out):
+                    exec(compile(source,'container-reader','exec'),{})
+                container=json.loads(out.getvalue())
+                safe=inspect_run._safe_result(container)
+                self.assertEqual(safe['matches'],1 if index==0 else 0)
+                direct=inspect_run._safe_result({'scan_status':'complete_scan','bad_lines':0,'records':[row]})
+                self.assertEqual(direct['matches'],1 if index==0 else 0)
+                self.assertNotIn('PRIVATE_',out.getvalue())
+                if index==0:self.assertEqual(safe['records'][0]['items'],event['items'])
+
+    def test_validation_codes_match_the_producer_single_closed_vocabulary(self):
+        source = (ROOT / 'starway-agent/agent/dual_path/model_client.py').read_text(encoding='utf-8')
+        tree = ast.parse(source)
+        producer = next(ast.literal_eval(node.value) for node in tree.body
+            if isinstance(node, ast.Assign) and any(isinstance(t, ast.Name) and t.id == 'STRUCTURED_VALIDATION_ERROR_MESSAGES' for t in node.targets))
+        self.assertEqual(inspect_run._VALIDATION_CODES, set(producer))
+
+    def test_validation_reasons_survive_both_projections_and_untrusted_values_fail_closed(self):
+        attempt = {'role':'checker','attempt_kind':'format_repair','outcome':'completed',
+            'finish_label':'stop','failure_code':None,'duration_ms':1,'charged_tokens':0,
+            'charge_source':'provider_total','is_estimated':False,
+            'validation_errors':['checker_revision_missing_issues']}
+        event = {'schema_version':1,'timestamp':'2026-10-22T00:00:00Z',
+            'request_id':'10000000-0000-4000-8000-000000000001',
+            'run_id':'20000000-0000-4000-8000-000000000002','seq':1,'elapsed_ms':0,
+            'event':'dual_path_failure','failure_kind':'model_client_error','failure_code':'model_output_invalid',
+            'last_observed_role':'checker','last_observed_stage':'checking','last_observed_status':'failed',
+            'last_model_role':'checker','last_model_stage':'checking','last_model_status':'failed',
+            'records_scope':'failed_operation','attempt_records_available':True,'attempt_records_count':1,
+            'attempts':[attempt],'attempts_truncated':False,'truncated':False}
+        payload = {'scan_status':'complete_scan','bad_lines':0,'records':[event]}
+        projected = inspect_run._safe_result(payload)
+        self.assertEqual(projected['matches'],1)
+        self.assertEqual(projected['records'][0]['attempts'][0]['validation_errors'],['checker_revision_missing_issues'])
+        invalid_values = [None, True, 'invalid_json', [{}], ['PRIVATE_REASON_SENTINEL'], ['invalid_json']*9]
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            target = Path(directory) / 'answer_diagnostic.jsonl'
+            source = inspect_run._CONTAINER_READER.replace('Path("/app/logs")', f'Path({directory!r})')
+            for invalid in [False, *invalid_values]:
+                current = json.loads(json.dumps(event))
+                if invalid is not False:
+                    current['attempts'][0]['validation_errors'] = invalid
+                target.write_text(json.dumps(current)+'\n',encoding='utf-8')
+                stdout = io.StringIO()
+                with patch('sys.argv',['-c','--run-id',event['run_id']]), contextlib.redirect_stdout(stdout):
+                    exec(compile(source,'container-reader','exec'),{})
+                container = json.loads(stdout.getvalue())
+                safe = inspect_run._safe_result(container)
+                self.assertEqual(safe['matches'],1 if invalid is False else 0)
+                self.assertNotIn('PRIVATE_REASON_SENTINEL',stdout.getvalue())
+                direct = inspect_run._safe_result({'scan_status':'complete_scan','bad_lines':0,'records':[current]})
+                self.assertEqual(direct['matches'],1 if invalid is False else 0)
+
+    def test_domain_failure_roundtrip_and_forged_kind_are_rejected(self):
+        failure = {
+            'schema_version':1, 'timestamp':'2026-10-22T00:00:00Z',
+            'request_id':'10000000-0000-4000-8000-000000000001',
+            'run_id':'20000000-0000-4000-8000-000000000002', 'seq':1,'elapsed_ms':0,
+            'event':'dual_path_failure','failure_kind':'domain_error',
+            'failure_code':'evidence_reference_invalid', 'last_observed_role':'simple_generator',
+            'last_observed_stage':'generating_candidate','last_observed_status':'failed',
+            'last_model_role':'simple_generator','last_model_stage':'generating_candidate',
+            'last_model_status':'failed','records_scope':'failed_operation',
+            'attempt_records_available':False,'attempt_records_count':None,'attempts':[],
+            'attempts_truncated':False,'truncated':False,
+        }
+        with tempfile.TemporaryDirectory(dir=ROOT) as directory:
+            target = Path(directory) / 'answer_diagnostic.jsonl'
+            target.write_text(json.dumps(failure)+'\n',encoding='utf-8')
+            source = inspect_run._CONTAINER_READER.replace('Path("/app/logs")', f'Path({directory!r})')
+            stdout = io.StringIO()
+            with patch('sys.argv',['-c','--run-id',failure['run_id']]), contextlib.redirect_stdout(stdout):
+                exec(compile(source,'container-reader','exec'),{})
+            container = json.loads(stdout.getvalue())
+            self.assertEqual(container['matches'],1)
+            self.assertEqual(inspect_run._safe_result(container)['records'][0]['failure_code'],'evidence_reference_invalid')
+        forged = dict(failure, failure_kind='model_client_error')
+        rejected = inspect_run._safe_result({'scan_status':'complete_scan','bad_lines':0,'records':[forged]})
+        self.assertEqual(rejected['matches'], 0)
+        self.assertEqual(rejected['bad_lines'], 1)
+        self.assertEqual(rejected['records'], [])
+
     class FakeProcess:
         def __init__(self, output=b"{}", return_code=0):
             self.stdout = io.BytesIO(output)

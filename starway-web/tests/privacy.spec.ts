@@ -16,6 +16,17 @@ const TOKEN_CANARY = 'AT-CANARY-77c1de'
 const CSRF_CANARY = 'CS-CANARY-5b0e44'
 const BACKEND_MESSAGE_CANARY = 'BACKEND-INTERNAL-3d51'
 
+function expectOnlyNonSecretCoordinationMetadata(): void {
+  expect(window.localStorage.length).toBe(1)
+  expect(window.localStorage.key(0)).toBe('starway.auth-intent-revision.v1')
+  const marker = window.localStorage.getItem('starway.auth-intent-revision.v1') ?? ''
+  expect(marker).toMatch(/^[a-z0-9]+-[a-z0-9]+$/)
+  for (const secret of [PASSWORD_CANARY, TOKEN_CANARY, CSRF_CANARY, 'stu_alice']) {
+    expect(marker).not.toContain(secret)
+  }
+  expect(window.sessionStorage.length).toBe(0)
+}
+
 type Harness = Awaited<ReturnType<typeof mountApp>>
 
 async function signIn(): Promise<Harness & { stub: ReturnType<typeof createFetchStub> }> {
@@ -61,13 +72,7 @@ describe('隐私：该出现的出现，不该出现的绝不出现', () => {
   it('浏览器存储里没有口令、令牌或 Cookie', async () => {
     await signIn()
 
-    expect(window.localStorage.length).toBe(0)
-    expect(window.sessionStorage.length).toBe(0)
-
-    for (let i = 0; i < window.localStorage.length; i += 1) {
-      const key = window.localStorage.key(i) ?? ''
-      expect(window.localStorage.getItem(key)).toBeNull()
-    }
+    expectOnlyNonSecretCoordinationMetadata()
   })
 
   it('页面 DOM 里没有口令、访问令牌或 CSRF 值', async () => {
@@ -134,8 +139,7 @@ describe('隐私：该出现的出现，不该出现的绝不出现', () => {
     await settle()
 
     expect(store.state.phase).toBe('anonymous')
-    expect(window.localStorage.length).toBe(0)
-    expect(window.sessionStorage.length).toBe(0)
+    expectOnlyNonSecretCoordinationMetadata()
     expect(document.cookie).not.toContain(TOKEN_CANARY)
   })
 })

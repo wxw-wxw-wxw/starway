@@ -1139,30 +1139,29 @@ func TestRedisPublishedCourseListCache_Store(t *testing.T) {
 		}
 	})
 
-	t.Run("页面键使用固定 30 秒 TTL", func(t *testing.T) {
+	t.Run("同批回填的页面在 25 到 30 秒内分散过期", func(t *testing.T) {
 		client := newPublishedCourseListRedisFake()
 		cache := newPublishedCourseListTestCache(t, client, nil)
 
-		if err := cache.Store(
-			context.Background(),
-			publishedCourseListTestPage(),
-			publishedCourseListTestGeneration,
-			publishedCourseListTestCourses(),
-		); err != nil {
-			t.Fatalf("写入失败：%v", err)
+		expirations := make(map[time.Duration]bool)
+		for offset := range 32 {
+			page := PublishedCourseListPage{Limit: 20, Offset: offset * 20}
+			if err := cache.Store(t.Context(), page, publishedCourseListTestGeneration, publishedCourseListTestCourses()); err != nil {
+				t.Fatalf("写入失败：%v", err)
+			}
+			expiration, exists := client.storedExpiration(publishedCourseListPageKey(
+				publishedCourseListTestNamespace, publishedCourseListTestGeneration, page,
+			))
+			if !exists || expiration < 25*time.Second || expiration > 30*time.Second {
+				t.Fatalf("分页 %d 的 TTL 不在 25 至 30 秒之间：%s", offset, expiration)
+			}
+			expirations[expiration] = true
 		}
 
-		expiration, exists := client.storedExpiration(publishedCourseListPageKey(
-			publishedCourseListTestNamespace,
-			publishedCourseListTestGeneration,
-			publishedCourseListTestPage(),
-		))
-		if !exists {
-			t.Fatal("页面键必须设置过期时间")
+		if len(expirations) < 2 {
+			t.Fatal("同批页面应使用不同的过期时间")
 		}
-		if expiration <= 0 || expiration > DefaultPublishedCourseListCacheTTL {
-			t.Fatalf("页面键 TTL 必须是固定 30 秒：%s", expiration)
-		}
+		t.Logf("32 个分页获得了 %d 个不同的 TTL", len(expirations))
 	})
 
 	t.Run("受控短 TTL 到期后重新未命中", func(t *testing.T) {

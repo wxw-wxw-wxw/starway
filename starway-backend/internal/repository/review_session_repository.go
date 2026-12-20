@@ -172,6 +172,10 @@ type SubmitReviewAnswerInput struct {
 
 	SessionID string
 
+	// ItemID binds the HTTP item route. Empty is reserved for the internal
+	// session-level API; nonempty must match the actual current/replayed item.
+	ItemID string
+
 	Answer string
 
 	// RequestID 是本次评价运行的幂等编号，由调用方生成。
@@ -1178,7 +1182,8 @@ func saveGeneratedQuestionTx(
 // SubmitAnswer 提交一道题的正式答案，并创建评价运行。
 //
 // 一道题只有一次正式作答：会话行在事务里加锁，题目行用状态条件更新，重复
-// 提交返回 ErrReviewSessionAnswerConflict。学生消息、反馈占位、题目状态、
+// 新编号或不同事实返回 ErrReviewSessionAnswerConflict；同编号同事实只读回。
+// 学生消息、反馈占位、题目状态、
 // 会话状态和评价运行在同一个事务里写入。
 func (r *ReviewSessionRepository) SubmitAnswer(
 	ctx context.Context,
@@ -1208,6 +1213,51 @@ func (r *ReviewSessionRepository) SubmitAnswer(
 		return nil, err
 	}
 
+	// Check the immutable request/answer facts before mutable session status.
+	// Holding the owned session row serializes first submission and exact replay.
+	previous, lookupErr := getReviewRunByRequestID(ctx, tx, input.RequestID)
+	if lookupErr != nil && !errors.Is(lookupErr, ErrReviewSessionNotFound) {
+		return nil, lookupErr
+	}
+	if previous != nil {
+		if previous.Mode != model.AgentRunModeReviewEvaluate ||
+			previous.ReviewSessionID == nil || *previous.ReviewSessionID != session.ID ||
+			previous.ReviewItemID == nil || previous.ConversationID != session.ConversationID ||
+			(input.ItemID != "" && input.ItemID != *previous.ReviewItemID) {
+			return nil, ErrReviewSessionAnswerConflict
+		}
+		replayedItem, err := getReviewItemTx(ctx, tx, *previous.ReviewItemID)
+		if err != nil {
+			return nil, err
+		}
+		if replayedItem.ReviewSessionID != session.ID || replayedItem.AnswerMessageID == nil {
+			return nil, ErrReviewSessionAnswerConflict
+		}
+		state, err := reviewSessionStateTx(ctx, tx, session)
+		if err != nil {
+			return nil, err
+		}
+		matches := false
+		for _, message := range state.Messages {
+			if message.ID == *replayedItem.AnswerMessageID &&
+				message.ConversationID == session.ConversationID && message.Role == model.MessageRoleUser &&
+				message.Status == model.MessageStatusCompleted && message.Content == input.Answer {
+				matches = true
+			}
+		}
+		if !matches {
+			if session.Status != model.ReviewSessionStatusAwaitingAnswer &&
+				session.Status != model.ReviewSessionStatusEvaluating {
+				return nil, ErrReviewSessionInvalidState
+			}
+			return nil, ErrReviewSessionAnswerConflict
+		}
+		if err := tx.Commit(ctx); err != nil {
+			return nil, err
+		}
+		return state, nil
+	}
+
 	switch session.Status {
 	case model.ReviewSessionStatusAwaitingAnswer:
 	case model.ReviewSessionStatusEvaluating:
@@ -1226,6 +1276,9 @@ func (r *ReviewSessionRepository) SubmitAnswer(
 	)
 	if err != nil {
 		return nil, err
+	}
+	if input.ItemID != "" && input.ItemID != item.ID {
+		return nil, ErrReviewSessionAnswerConflict
 	}
 
 	firstSequence, err := allocateReviewMessageSequences(

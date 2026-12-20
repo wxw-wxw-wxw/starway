@@ -3,6 +3,8 @@ package repository
 import (
 	"context"
 	"errors"
+	"fmt"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -394,47 +396,119 @@ func (r *CourseRepository) ListByTeacher(
 	)
 }
 
+const selectPublishedCourses = `
+		SELECT
+			c.id::text,
+			c.teacher_id::text,
+			c.title,
+			c.description,
+			c.status,
+			c.capacity,
+			c.created_at,
+			c.updated_at
+		FROM courses AS c
+		WHERE c.status = 'published'
+`
+
+const publishedCourseListOrder = `
+		ORDER BY
+			c.created_at DESC,
+			c.id DESC
+		LIMIT $1
+`
+
 // ListPublished 分页查询所有已发布课程。
 func (r *CourseRepository) ListPublished(
 	ctx context.Context,
 	limit int,
 	offset int,
 ) ([]model.Course, error) {
+	return r.readPublishedCourses(ctx, nil, limit, offset, nil)
+}
 
-	const query = `
-		SELECT
-			id::text,
-			teacher_id::text,
-			title,
-			description,
-			status,
-			capacity,
-			created_at,
-			updated_at
-		FROM courses
-		WHERE status = $1
-		ORDER BY
-			created_at DESC,
-			id DESC
-		LIMIT $2
-		OFFSET $3
-	`
+// SearchPublished 按课程名、教师用户名或教师编号筛选已发布课程。
+func (r *CourseRepository) SearchPublished(
+	ctx context.Context,
+	search model.CourseSearch,
+	limit int,
+	offset int,
+) ([]model.Course, error) {
+	return r.readPublishedCourses(ctx, &search, limit, offset, nil)
+}
 
-	rows, err := r.db.Query(
-		ctx,
-		query,
-		model.CourseStatusPublished,
-		limit,
-		offset,
-	)
+// ListPublishedAfter 从游标后的第一门课开始读，沿用课程广场的排序和筛选条件。
+func (r *CourseRepository) ListPublishedAfter(
+	ctx context.Context,
+	search *model.CourseSearch,
+	limit int,
+	after model.PublishedCoursePosition,
+) ([]model.Course, error) {
+	return r.readPublishedCourses(ctx, search, limit, 0, &after)
+}
 
+func (r *CourseRepository) readPublishedCourses(
+	ctx context.Context,
+	search *model.CourseSearch,
+	limit, offset int,
+	after *model.PublishedCoursePosition,
+) ([]model.Course, error) {
+	query := selectPublishedCourses
+	args := []any{limit}
+	if after != nil {
+		query += " AND (c.created_at, c.id) < ($2, $3)"
+		args = append(args, after.CreatedAt, after.ID)
+	}
+	if search != nil {
+		placeholder := fmt.Sprintf("$%d", len(args)+1)
+		filter, keyword, err := publishedCourseSearchCondition(*search, placeholder)
+		if err != nil {
+			return nil, err
+		}
+		query += filter
+		args = append(args, keyword)
+	}
+	query += publishedCourseListOrder
+	if after == nil {
+		query += fmt.Sprintf(" OFFSET $%d", len(args)+1)
+		args = append(args, offset)
+	}
+	rows, err := r.db.Query(ctx, query, args...)
 	if err != nil {
 		return nil, err
 	}
+	return scanCourseRows(rows)
+}
 
-	return scanCourseRows(
-		rows,
-	)
+func publishedCourseSearchCondition(search model.CourseSearch, placeholder string) (string, string, error) {
+	var filter string
+	keyword := search.Keyword
+	switch search.Field {
+	case model.CourseSearchByName:
+		filter = " AND c.title ILIKE " + placeholder + " ESCAPE '!'"
+		keyword = courseSearchPattern(keyword)
+	case model.CourseSearchByTeacherName:
+		const teacherFilter = ` AND EXISTS (
+			SELECT 1 FROM users AS teacher
+			WHERE teacher.id = c.teacher_id AND teacher.role = 'teacher' AND teacher.username`
+		if search.Match == model.TeacherNameMatchPartial {
+			filter = teacherFilter + " ILIKE " + placeholder + " ESCAPE '!')"
+			keyword = courseSearchPattern(keyword)
+		} else {
+			filter = teacherFilter + " = " + placeholder + ")"
+		}
+	case model.CourseSearchByTeacherID:
+		filter = " AND c.teacher_id = " + placeholder
+	default:
+		return "", "", errors.New("unsupported published course search field")
+	}
+	return filter, keyword, nil
+}
+
+var courseSearchPatternEscaper = strings.NewReplacer("!", "!!", "%", "!%", "_", "!_")
+
+func courseSearchPattern(keyword string) string {
+	// 用户输入中的 LIKE 元字符按字面量匹配。
+	return "%" + courseSearchPatternEscaper.Replace(keyword) + "%"
 }
 
 // scanCourseRows 扫描课程列表查询结果。

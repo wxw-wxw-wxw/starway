@@ -2,34 +2,71 @@
 import { computed, onUnmounted, reactive, ref } from 'vue'
 
 import { createCoursesApi } from '@/api/courses/coursesApi'
-import type { Course } from '@/api/courses/parse'
+import type { CourseListSearchField, TeacherNameMatch } from '@/api/courses/coursesApi'
+import type { Course, PublishedCoursePage } from '@/api/courses/parse'
 import { courseStatusLabel } from '@/api/courses/enums'
 import { ApiCode, messageForApiError, ApiError } from '@/api/errors'
 import { useSession } from '@/auth/useSession'
-import OffsetPager from '@/components/courses/OffsetPager.vue'
 import StateBlock from '@/components/StateBlock.vue'
 import { createResource, createWriteGuard } from '@/courses/resource'
 import { formatDateTime } from '@/utils/format'
 import { malformedResponseError } from '@/api/readers'
 
 const PAGE_SIZE = 20
+const DIRECT_PAGES = 20
+type SearchField = 'course_id' | CourseListSearchField
+const searchOptions: Record<SearchField, { label: string; placeholder: string }> = {
+  course_id: { label: '课程编号', placeholder: '完整课程 UUID' },
+  course_name: { label: '课程名称', placeholder: '输入部分课程名称' },
+  teacher_name: { label: '教师姓名（用户名）', placeholder: '完整教师用户名' },
+  teacher_id: { label: '教师编号', placeholder: '完整教师 UUID' },
+}
 
 const session = useSession()
 const api = createCoursesApi(session)
-const lookupId = ref('')
-const courseIdInput = ref('')
+const searchField = ref<SearchField>('course_id')
+const teacherNameMatch = ref<TeacherNameMatch>('exact')
+const searchInput = ref('')
+const appliedSearch = ref<{ field: SearchField; keyword: string; match?: TeacherNameMatch } | null>(
+  null,
+)
 const lookupError = ref('')
+const pageNumber = ref(1)
+const pageCursors = new Map<number, string>()
+const searchPlaceholder = computed(() =>
+  searchField.value === 'teacher_name' && teacherNameMatch.value === 'partial'
+    ? '输入部分教师用户名'
+    : searchOptions[searchField.value].placeholder,
+)
 
 /** 课程广场只展示已发布课程；这是公开列表，任何角色都能读。 */
-const courses = createResource(
+const courses = createResource<PublishedCoursePage>(
   session,
   async (scope) => {
-    const id = lookupId.value
-    if (id === '')
-      return api.listPublishedCourses({ limit: PAGE_SIZE, offset: offset.value }, scope)
-    const course = await api.getCourse(id, scope)
-    if (course.id.toLowerCase() !== id) throw malformedResponseError('course lookup identity')
-    return { items: course.status === 'published' ? [course] : [], limit: 1, offset: 0 }
+    const search = appliedSearch.value
+    if (search?.field !== 'course_id') {
+      const filter = search
+        ? { field: search.field, keyword: search.keyword, match: search.match }
+        : undefined
+      if (pageNumber.value <= DIRECT_PAGES) {
+        const offset = (pageNumber.value - 1) * PAGE_SIZE
+        return api.listPublishedCourses({ limit: PAGE_SIZE, offset, search: filter }, scope)
+      }
+      const cursor = pageCursors.get(pageNumber.value)
+      if (cursor === undefined) throw malformedResponseError('course list cursor')
+      return api.listPublishedCourses({ limit: PAGE_SIZE, cursor, search: filter }, scope)
+    }
+    try {
+      const course = await api.getCourse(search.keyword, scope)
+      if (course.id.toLowerCase() !== search.keyword)
+        throw malformedResponseError('course lookup identity')
+      return { items: course.status === 'published' ? [course] : [], limit: 1, offset: 0 }
+    } catch (error) {
+      if (error instanceof ApiError && error.code === ApiCode.courseNotFound) {
+        return { items: [], limit: 1, offset: 0 }
+      }
+      throw error
+    }
   },
   messageForApiError,
 )
@@ -41,7 +78,6 @@ const enrollments = createResource(
   messageForApiError,
 )
 
-const offset = ref(0)
 const writeGuard = createWriteGuard(session)
 
 const enrolling = reactive<Record<string, boolean>>({})
@@ -50,6 +86,12 @@ const rowError = reactive<Record<string, string>>({})
 const notice = ref('')
 
 const items = computed<Course[]>(() => courses.state.data?.items ?? [])
+const canGoNext = computed(() => {
+  if (courses.state.error !== '') return false
+  return pageNumber.value < DIRECT_PAGES
+    ? items.value.length >= PAGE_SIZE
+    : courses.state.data?.nextCursor !== undefined
+})
 const enrolledCourseIds = computed(
   () =>
     new Set(
@@ -71,26 +113,50 @@ async function loadAll(): Promise<void> {
   await Promise.all([courses.load(), enrollments.load()])
 }
 
-async function changeOffset(next: number): Promise<void> {
-  offset.value = next
+async function changePage(next: number): Promise<void> {
+  if (next < 1 || next === pageNumber.value || courses.state.loading) return
+  if (next > DIRECT_PAGES) {
+    const cursor =
+      next === pageNumber.value + 1 ? courses.state.data?.nextCursor : pageCursors.get(next)
+    if (cursor === undefined) return
+    pageCursors.set(next, cursor)
+  } else {
+    pageCursors.clear()
+  }
+  pageNumber.value = next
   await courses.load()
 }
 
 async function searchCourse(): Promise<void> {
-  const id = courseIdInput.value.trim().toLowerCase()
+  const field = searchField.value
+  const isID = field === 'course_id' || field === 'teacher_id'
+  const input = searchInput.value.trim()
+  const keyword = isID ? input.toLowerCase() : input
   lookupError.value = ''
-  if (id !== '' && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(id)) {
-    lookupError.value = '请输入完整的课程编号（UUID），不是课程名称或自定义短号。'
+  if (
+    isID &&
+    keyword !== '' &&
+    !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/.test(keyword)
+  ) {
+    lookupError.value = `请输入完整的${searchOptions[field].label}（UUID）。`
     return
   }
-  lookupId.value = id
-  offset.value = 0
+  if ([...keyword].length > 120) {
+    lookupError.value = '关键词最多 120 个字符。'
+    return
+  }
+  appliedSearch.value =
+    keyword === ''
+      ? null
+      : { field, keyword, match: field === 'teacher_name' ? teacherNameMatch.value : undefined }
+  pageNumber.value = 1
+  pageCursors.clear()
   courses.reset()
   await courses.load()
 }
 
 async function clearSearch(): Promise<void> {
-  courseIdInput.value = ''
+  searchInput.value = ''
   await searchCourse()
 }
 
@@ -152,11 +218,24 @@ async function onEnroll(course: Course): Promise<void> {
 
     <template v-else>
       <form class="course-search" @submit.prevent="searchCourse">
-        <label for="course-id-search">按课程编号查询</label>
+        <label for="course-search-by">查询方式</label>
+        <select id="course-search-by" v-model="searchField" @change="lookupError = ''">
+          <option v-for="(option, value) in searchOptions" :key="value" :value="value">
+            {{ option.label }}
+          </option>
+        </select>
+        <template v-if="searchField === 'teacher_name'">
+          <label for="teacher-name-match">匹配方式</label>
+          <select id="teacher-name-match" v-model="teacherNameMatch">
+            <option value="exact">完全匹配</option>
+            <option value="partial">包含</option>
+          </select>
+        </template>
         <el-input
           id="course-id-search"
-          v-model="courseIdInput"
-          placeholder="完整课程 UUID；留空查看全部"
+          v-model="searchInput"
+          :aria-label="searchOptions[searchField].label"
+          :placeholder="searchPlaceholder"
           clearable
         />
         <el-button native-type="submit" type="primary">查询</el-button>
@@ -183,8 +262,14 @@ async function onEnroll(course: Course): Promise<void> {
       <StateBlock
         v-else-if="items.length === 0"
         variant="empty"
-        :title="lookupId === '' ? '暂时没有已发布的课程' : '未找到可展示的已发布课程'"
-        description="课程广场只展示已发布课程；编号请向授课老师获取。"
+        :title="
+          appliedSearch !== null
+            ? '未找到可展示的已发布课程'
+            : pageNumber > 1
+              ? '本页没有课程'
+              : '暂时没有已发布的课程'
+        "
+        :description="appliedSearch === null ? undefined : '可以调整搜索关键词，或查看全部课程。'"
       />
 
       <template v-else>
@@ -231,16 +316,51 @@ async function onEnroll(course: Course): Promise<void> {
             </div>
           </li>
         </ul>
-
-        <OffsetPager
-          v-if="lookupId === ''"
-          :offset="offset"
-          :limit="PAGE_SIZE"
-          :count="items.length"
-          :loading="courses.state.loading"
-          @change="changeOffset"
-        />
       </template>
+      <nav
+        v-if="
+          appliedSearch?.field !== 'course_id' &&
+          (pageNumber > 1 || courses.state.data !== null) &&
+          (items.length > 0 || pageNumber > 1)
+        "
+        class="pager"
+        aria-label="课程列表分页"
+      >
+        <el-button
+          size="small"
+          :disabled="pageNumber === 1 || courses.state.loading"
+          @click="changePage(pageNumber - 1)"
+        >
+          上一页
+        </el-button>
+        <label for="course-page">跳转页码</label>
+        <select
+          id="course-page"
+          class="course-page-select"
+          :value="pageNumber"
+          :disabled="courses.state.loading"
+          @change="changePage(Number(($event.target as HTMLSelectElement).value))"
+        >
+          <option v-if="pageNumber > DIRECT_PAGES" :value="pageNumber" disabled>
+            第 {{ pageNumber }} 页
+          </option>
+          <option v-for="page in DIRECT_PAGES" :key="page" :value="page">第 {{ page }} 页</option>
+        </select>
+        <el-button
+          size="small"
+          :disabled="!canGoNext || courses.state.loading"
+          @click="changePage(pageNumber + 1)"
+        >
+          下一页
+        </el-button>
+      </nav>
     </template>
   </section>
 </template>
+
+<style scoped>
+.course-page-select {
+  color: inherit;
+  font: inherit;
+}
+</style>

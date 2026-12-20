@@ -1,5 +1,7 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
+import { Lock, User, Right } from '@element-plus/icons-vue'
+import AuthLayout from '@/layouts/AuthLayout.vue'
 import { useRoute, useRouter } from 'vue-router'
 
 import {
@@ -71,76 +73,63 @@ async function onSubmit(): Promise<void> {
 </script>
 
 <template>
-  <div class="auth-page">
-    <section class="auth-card">
-      <div class="auth-card__brand">
-        <h1>注册账号</h1>
-        <span>展示版</span>
+  <AuthLayout mode="register" v-model="registrationRole" :busy="busy">
+    <NoticeBar v-if="formError !== ''" tone="error" :message="formError" />
+
+    <form class="auth-card__form" novalidate @submit.prevent="onSubmit">
+      <label for="register-username">用户名</label>
+      <el-input
+        id="register-username"
+        v-model="username"
+        name="username"
+        :prefix-icon="User"
+        autocomplete="username"
+        :placeholder="`${USERNAME_MIN_LENGTH}～${USERNAME_MAX_LENGTH} 个字符`"
+        :disabled="busy"
+      />
+      <p v-if="usernameError !== ''" class="field-error">{{ usernameError }}</p>
+
+      <label for="register-password">密码</label>
+      <el-input
+        id="register-password"
+        v-model="password"
+        name="password"
+        type="password"
+        :prefix-icon="Lock"
+        show-password
+        autocomplete="new-password"
+        :placeholder="`至少 ${REGISTER_PASSWORD_MIN_LENGTH} 个字符`"
+        :disabled="busy"
+      />
+      <p v-if="passwordError !== ''" class="field-error">{{ passwordError }}</p>
+      <p v-else class="field-hint">密码中的空格会保留。</p>
+
+      <label for="register-confirmation">确认密码</label>
+      <el-input
+        id="register-confirmation"
+        v-model="confirmation"
+        name="password-confirmation"
+        type="password"
+        :prefix-icon="Lock"
+        show-password
+        autocomplete="new-password"
+        placeholder="再次输入密码"
+        :disabled="busy"
+      />
+      <p v-if="confirmationError !== ''" class="field-error">{{ confirmationError }}</p>
+
+      <div class="auth-card__actions">
+        <el-button type="primary" native-type="submit" :loading="busy" :disabled="busy">
+          {{ busy ? '正在提交…' : '提交注册' }}
+          <el-icon v-if="!busy" class="el-icon--right"><Right /></el-icon>
+        </el-button>
       </div>
-      <p class="auth-card__subtitle">
-        选择你的使用身份；教师可以创建课程、维护作业与评分，学生可以选课和提交作业。注册成功后请登录。
-      </p>
-      <fieldset class="auth-role-picker" :disabled="busy">
-        <legend>选择注册身份</legend>
-        <label
-          ><input v-model="registrationRole" type="radio" name="register-role" value="student" />
-          我是学生</label
-        >
-        <label
-          ><input v-model="registrationRole" type="radio" name="register-role" value="teacher" />
-          我是老师</label
-        >
-      </fieldset>
+    </form>
 
-      <NoticeBar v-if="formError !== ''" tone="error" :message="formError" />
-
-      <form class="auth-card__form" novalidate @submit.prevent="onSubmit">
-        <label for="register-username">用户名</label>
-        <el-input
-          id="register-username"
-          v-model="username"
-          name="username"
-          autocomplete="username"
-          :placeholder="`${USERNAME_MIN_LENGTH}～${USERNAME_MAX_LENGTH} 个字符`"
-          :disabled="busy"
-        />
-        <p v-if="usernameError !== ''" class="field-error">{{ usernameError }}</p>
-
-        <label for="register-password">密码</label>
-        <el-input
-          id="register-password"
-          v-model="password"
-          name="password"
-          type="password"
-          show-password
-          autocomplete="new-password"
-          :placeholder="`至少 ${REGISTER_PASSWORD_MIN_LENGTH} 个字符`"
-          :disabled="busy"
-        />
-        <p v-if="passwordError !== ''" class="field-error">{{ passwordError }}</p>
-        <p v-else class="field-hint">密码按原样提交，不做去空白或 Unicode 规范化。</p>
-
-        <label for="register-confirmation">确认密码</label>
-        <el-input
-          id="register-confirmation"
-          v-model="confirmation"
-          name="password-confirmation"
-          type="password"
-          show-password
-          autocomplete="new-password"
-          placeholder="再次输入密码"
-          :disabled="busy"
-        />
-        <p v-if="confirmationError !== ''" class="field-error">{{ confirmationError }}</p>
-
-        <div class="auth-card__actions">
-          <el-button type="primary" native-type="submit" :loading="busy" :disabled="busy">
-            {{ busy ? '正在提交…' : '提交注册' }}
-          </el-button>
-        </div>
-      </form>
-
-      <p class="auth-card__footer">已有账号？<RouterLink to="/login">返回登录</RouterLink></p>
-    </section>
-  </div>
+    <p class="auth-card__footer">
+      已有账号？<RouterLink :to="{ path: '/login', query: { role: registrationRole } }"
+        >返回登录</RouterLink
+      >
+    </p>
+  </AuthLayout>
 </template>

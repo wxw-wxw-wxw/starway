@@ -33,6 +33,23 @@ func TestLearningEventExtractionRepositoryEnqueuesAndLoadsSources(t *testing.T) 
 		sideFixture.conversationID,
 	)
 
+	// 保留完整问答，只改变运行终态，以验证入队和来源读取都检查运行终态。
+	for _, status := range []string{model.AgentRunStatusFailed, model.AgentRunStatusCancelled} {
+		fixture := createAIConversationSchemaFixture(t, pool)
+		runID, _, _ := createCompletedMainExtractionRun(t, pool, fixture.conversationID)
+		_, err := pool.Exec(context.Background(), `UPDATE agent_runs
+			SET status = $2,
+			    error_code = CASE WHEN $2 = 'failed' THEN 'fixture_failure' END,
+			    error_message = CASE WHEN $2 = 'failed' THEN 'synthetic failure' END
+			WHERE id = $1::uuid`, runID, status)
+		if err != nil {
+			t.Fatalf("构造 %s 来源失败：%v", status, err)
+		}
+		if _, err := repository.GetSource(context.Background(), runID); !errors.Is(err, ErrLearningEventExtractionSourceNotFound) {
+			t.Fatalf("%s 运行不应成为可提取来源，结果为 %v", status, err)
+		}
+	}
+
 	count, err := repository.EnqueueCompletedRuns(context.Background(), 10)
 	if err != nil {
 		t.Fatal(err)

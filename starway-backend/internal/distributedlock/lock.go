@@ -83,7 +83,7 @@ type RedisLeaseLock struct {
 	random io.Reader
 }
 
-// Lease 是一次成功获取产生的租约，只能用来续租或释放它自己那把锁。
+// Lease 是一次成功获取产生的租约。续租、释放和受保护的写入都校验持有者。
 // 字段不导出：锁键、持有者标识与执行器都不随格式化或序列化输出。
 type Lease struct {
 	executor RedisLockExecutor

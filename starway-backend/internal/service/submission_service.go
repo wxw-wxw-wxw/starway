@@ -1730,6 +1730,13 @@ func isSubmissionTextType(extension string, declared string, detected string) bo
 	if !textExtensions[extension] {
 		return false
 	}
+	// HTML source is an allowed attachment, not an inline preview. Keep the
+	// extension/content/declaration binding so HTML cannot masquerade as an image
+	// or another source format. Downloads retain Content-Disposition: attachment.
+	if extension == ".html" && detected == "text/html; charset=utf-8" {
+		return declared == "text/html" || declared == "text/plain" ||
+			declared == "application/octet-stream"
+	}
 	if detected != "text/plain; charset=utf-8" &&
 		detected != "application/json" {
 		return false

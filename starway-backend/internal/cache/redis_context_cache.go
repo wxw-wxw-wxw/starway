@@ -52,6 +52,8 @@ func NewRedisClientFromURL(
 	if err != nil {
 		return nil, ErrRedisContextCacheConfiguration
 	}
+	// 让课程列表切代等带独立时限的操作也能约束 Redis 的网络读写。
+	options.ContextTimeoutEnabled = true
 	if dialTimeout > 0 {
 		options.DialTimeout = dialTimeout
 		options.PoolTimeout = dialTimeout

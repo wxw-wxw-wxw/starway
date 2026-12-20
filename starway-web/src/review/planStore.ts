@@ -155,7 +155,7 @@ export function createPlanStore(session: SessionStore, planId: string): PlanStor
   /** 未被放弃的在途/未确认意图按「认证作用域 + 计划」跨页面挂载保留。 */
   const intentKey = `plan:${planId}`
   /** 稳定认证所有权：同一 SessionStore + 同一认证代次内跨页面挂载一致。 */
-  let authEpoch = reviewIntentsEpoch(session, session.generation.value)
+  let authEpoch = reviewIntentsEpoch(session, session.generation.value, session.state.user?.id)
   let intentOwner: IntentOwner | null = null
   /**
    * 每笔操作都有独立票据：旧身份/旧动作的 finally 只能释放自己的登记，
@@ -233,6 +233,7 @@ export function createPlanStore(session: SessionStore, planId: string): PlanStor
     const opId = nextReviewOpId()
     // 另一个页面/另一笔操作已经拥有这个键：不能覆盖，也不能再发一份。
     if (!saveReviewIntent(intentKey, authEpoch, opId, 'inflight', next)) {
+      state.actionError = '已有未确认操作或无法保存恢复记录；本次请求未发出，请先核对。'
       return false
     }
     intentOwner = { authEpoch, opId }
@@ -934,7 +935,7 @@ export function createPlanStore(session: SessionStore, planId: string): PlanStor
     // 旧票据一律作废：新身份开始同名动作时，旧 finally 不能解锁它。
     activeActionId = null
     // 认证作用域变化：跨页面保留的在途/未确认意图整体清空。
-    authEpoch = reviewIntentsEpoch(session, session.generation.value)
+    authEpoch = reviewIntentsEpoch(session, session.generation.value, session.state.user?.id)
     intentOwner = null
     state.plan = null
     state.loading = false

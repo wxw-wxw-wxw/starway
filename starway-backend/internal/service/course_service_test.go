@@ -10,6 +10,8 @@ import (
 	"github.com/wxw-wxw-wxw/starway/internal/cache" // 断言课程列表缓存被调用的时机与内容。
 	"github.com/wxw-wxw-wxw/starway/internal/model"
 	"github.com/wxw-wxw-wxw/starway/internal/repository"
+	"go.uber.org/zap"
+	"go.uber.org/zap/zaptest/observer"
 )
 
 // courseServiceStepLog 记录课程服务测试中假依赖被调用的顺序。
@@ -140,6 +142,7 @@ type fakePublishedCourseListCache struct {
 	stores []fakePublishedCourseListStore
 
 	invalidateErr    error
+	invalidateHook   func(context.Context) error
 	invalidateCalled bool
 	invalidates      int
 }
@@ -197,7 +200,7 @@ func (f *fakePublishedCourseListCache) Store(
 }
 
 func (f *fakePublishedCourseListCache) Invalidate(
-	_ context.Context,
+	ctx context.Context,
 ) error {
 
 	f.steps.record(
@@ -207,6 +210,9 @@ func (f *fakePublishedCourseListCache) Invalidate(
 	f.invalidateCalled = true
 	f.invalidates++
 
+	if f.invalidateHook != nil {
+		return f.invalidateHook(ctx)
+	}
 	return f.invalidateErr
 }
 
@@ -238,6 +244,7 @@ type fakeCourseRepository struct {
 	courses          []model.Course
 	listByTeacherErr error
 	listPublishedErr error
+	searchPublished  func(context.Context, model.CourseSearch, int, int) ([]model.Course, error)
 
 	updateStatusCalled bool
 	updateStatusCalls  int
@@ -246,8 +253,9 @@ type fakeCourseRepository struct {
 	receivedExpectedStatus string
 	receivedNewStatus      string
 
-	updatedCourse   *model.Course
-	updateStatusErr error
+	updatedCourse    *model.Course
+	updateStatusErr  error
+	afterStatusWrite func()
 
 	updateDetailsCalled bool
 	updateDetailsCalls  int
@@ -260,6 +268,19 @@ type fakeCourseRepository struct {
 
 	updatedDetailsCourse *model.Course
 	updateDetailsErr     error
+}
+
+func (f *fakeCourseRepository) SearchPublished(
+	ctx context.Context, search model.CourseSearch, limit int, offset int,
+) ([]model.Course, error) {
+	if f.searchPublished == nil {
+		return nil, errors.New("unexpected published course search")
+	}
+	return f.searchPublished(ctx, search, limit, offset)
+}
+
+func (f *fakeCourseRepository) ListPublishedAfter(context.Context, *model.CourseSearch, int, model.PublishedCoursePosition) ([]model.Course, error) {
+	return nil, errors.New("unexpected published course cursor")
 }
 
 func (f *fakeCourseRepository) Create(
@@ -325,6 +346,9 @@ func (f *fakeCourseRepository) UpdateStatus(
 		return nil, f.updateStatusErr
 	}
 
+	if f.afterStatusWrite != nil {
+		f.afterStatusWrite()
+	}
 	return f.updatedCourse, nil
 }
 
@@ -3147,6 +3171,42 @@ func TestCourseService_ListPublishedCourses_ExplicitNilCacheUsesRepository(
 	}
 }
 
+func TestCourseService_SearchPublishedCoursesValidatesSearchAndKeepsItOutOfListCache(t *testing.T) {
+	fixture := newCourseCacheTestFixture()
+	var calls int
+	fixture.courseRepository.searchPublished = func(
+		ctx context.Context, search model.CourseSearch, limit int, offset int,
+	) ([]model.Course, error) {
+		calls++
+		if search.Field != model.CourseSearchByName || search.Keyword != "计算机" || limit != DefaultCourseListLimit || offset != 20 {
+			t.Fatalf("unexpected repository search: %+v %d %d", search, limit, offset)
+		}
+		if _, hasDeadline := ctx.Deadline(); !hasDeadline {
+			t.Fatal("search should use the published course query timeout")
+		}
+		return []model.Course{}, nil
+	}
+	for _, search := range []model.CourseSearch{
+		{Field: "unknown", Keyword: "计算机"},
+		{Field: model.CourseSearchByName, Keyword: "   "},
+		{Field: model.CourseSearchByTeacherName, Keyword: "某老师\x00"},
+		{Field: model.CourseSearchByTeacherID, Keyword: "教师短号"},
+		{Field: model.CourseSearchByTeacherName, Keyword: "某老师", Match: "prefix"},
+		{Field: model.CourseSearchByName, Keyword: "数学", Match: model.TeacherNameMatchExact},
+	} {
+		if _, err := fixture.service.SearchPublishedCourses(t.Context(), "teacher-123", search, 0, 20); !errors.Is(err, ErrInvalidCourseSearch) {
+			t.Fatalf("expected invalid search for %+v, got %v", search, err)
+		}
+	}
+	search := model.CourseSearch{Field: model.CourseSearchByName, Keyword: " 计算机 "}
+	if _, err := fixture.service.SearchPublishedCourses(t.Context(), "teacher-123", search, 0, 20); err != nil {
+		t.Fatal(err)
+	}
+	if calls != 1 || len(fixture.publishedCache.lookups) != 0 || len(fixture.publishedCache.stores) != 0 {
+		t.Fatalf("expected one search query and zero touches to the published list cache, search queries=%d", calls)
+	}
+}
+
 func TestCourseService_ListPublishedCourses_CacheHitSkipsRepository(
 	t *testing.T,
 ) {
@@ -3282,8 +3342,9 @@ func TestCourseService_ListPublishedCourses_DefaultLimitReachesCacheAndRepositor
 		t.Fatal(err)
 	}
 
-	if len(fixture.publishedCache.lookups) != 1 ||
-		fixture.publishedCache.lookups[0].Limit != DefaultCourseListLimit {
+	if len(fixture.publishedCache.lookups) != 2 ||
+		fixture.publishedCache.lookups[0].Limit != DefaultCourseListLimit ||
+		fixture.publishedCache.lookups[1] != fixture.publishedCache.lookups[0] {
 
 		t.Fatalf(
 			"缓存必须收到规范化后的默认分页：%+v",
@@ -3499,6 +3560,7 @@ func TestCourseService_ListPublishedCourses_CacheMissStoresWithLookupGeneration(
 		[]string{
 			stepCourseGetActiveUser,
 			stepCourseCacheLookup,
+			stepCourseCacheLookup,
 			stepCourseListPublished,
 			stepCourseCacheStore,
 		},
@@ -3537,6 +3599,7 @@ func TestCourseService_ListPublishedCourses_RepositoryErrorSkipsStore(
 		t,
 		[]string{
 			stepCourseGetActiveUser,
+			stepCourseCacheLookup,
 			stepCourseCacheLookup,
 			stepCourseListPublished,
 		},
@@ -3659,15 +3722,14 @@ func TestCourseService_ListPublishedCourses_CallerCanceledStopsRepository(
 		t.Fatal("调用方取消后不得访问课程仓储")
 	}
 
-	if len(fixture.publishedCache.stores) != 0 {
-		t.Fatal("调用方取消后不得回填缓存")
+	if len(fixture.publishedCache.lookups) != 0 || len(fixture.publishedCache.stores) != 0 {
+		t.Fatal("调用方取消后不得读取或回填缓存")
 	}
 
 	fixture.steps.requireSteps(
 		t,
 		[]string{
 			stepCourseGetActiveUser,
-			stepCourseCacheLookup,
 		},
 	)
 }
@@ -3699,8 +3761,8 @@ func TestCourseService_ListPublishedCourses_CallerDeadlineExceededStopsRepositor
 		t.Fatal("调用方超时后不得访问课程仓储")
 	}
 
-	if len(fixture.publishedCache.stores) != 0 {
-		t.Fatal("调用方超时后不得回填缓存")
+	if len(fixture.publishedCache.lookups) != 0 || len(fixture.publishedCache.stores) != 0 {
+		t.Fatal("调用方超时后不得读取或回填缓存")
 	}
 }
 
@@ -4102,6 +4164,74 @@ func TestCourseService_UpdateCourseStatus_InvalidateErrorKeepsSuccess(
 
 	if fixture.publishedCache.invalidates != 1 {
 		t.Fatal("失效失败前应确实尝试过一次失效")
+	}
+}
+
+func TestCourseService_UpdateCourseStatus_InvalidatesAfterCallerCancellation(t *testing.T) {
+	fixture := newCourseWriteTestFixture(&model.Course{
+		ID:        testCourseID,
+		TeacherID: "teacher-123",
+		Status:    model.CourseStatusPublished,
+	})
+	ctx, cancel := context.WithCancel(t.Context())
+	defer cancel()
+	fixture.courseRepository.afterStatusWrite = cancel
+	fixture.publishedCache.invalidateHook = func(invalidationCtx context.Context) error {
+		if ctx.Err() != context.Canceled {
+			t.Fatal("请求应在数据库写成功后、切代前取消")
+		}
+		if err := invalidationCtx.Err(); err != nil {
+			t.Fatalf("切代不应继承原请求的取消信号：%v", err)
+		}
+		if _, ok := invalidationCtx.Deadline(); !ok {
+			t.Fatal("切代应有独立截止时间")
+		}
+		return nil
+	}
+
+	_, err := fixture.service.UpdateCourseStatus(ctx, "teacher-123", testCourseID, model.CourseStatusArchived)
+	if err != nil || fixture.publishedCache.invalidates != 1 {
+		t.Fatalf("数据库写成功后应尝试切代一次，err=%v，切代次数=%d", err, fixture.publishedCache.invalidates)
+	}
+}
+
+func TestCourseService_UpdateCourseStatus_InvalidationTimeoutPreservesSuccessAndLogsFailure(t *testing.T) {
+	course := &model.Course{
+		ID:        testCourseID,
+		TeacherID: "teacher-123",
+		Status:    model.CourseStatusDraft,
+	}
+	fixture := newCourseWriteTestFixture(course)
+	core, logs := observer.New(zap.WarnLevel)
+	fixture.service = NewCourseServiceWithPublishedListCache(
+		fixture.userReader, fixture.courseRepository, fixture.publishedCache, zap.New(core),
+	)
+
+	fixture.publishedCache.invalidateHook = func(invalidationCtx context.Context) error {
+		deadline, ok := invalidationCtx.Deadline()
+		if !ok || time.Until(deadline) > publishedCourseListInvalidationTimeout {
+			t.Fatal("Redis 切代必须受到独立时限约束")
+		}
+		<-invalidationCtx.Done()
+		return invalidationCtx.Err()
+	}
+
+	updatedCourse, err := fixture.service.UpdateCourseStatus(
+		t.Context(), "teacher-123", testCourseID, model.CourseStatusPublished,
+	)
+	if err != nil || updatedCourse != course || fixture.publishedCache.invalidates != 1 {
+		t.Fatalf("切代超时应保留写入结果且只尝试一次，err=%v，切代次数=%d", err, fixture.publishedCache.invalidates)
+	}
+
+	entries := logs.FilterMessage("published course list cache invalidation failed").All()
+	if len(entries) != 1 {
+		t.Fatalf("预期一条切代失败日志，实际为 %d", len(entries))
+	}
+	fields := entries[0].ContextMap()
+	if fields["course_id"] != testCourseID ||
+		fields["reason"] != "deadline_exceeded" ||
+		fields["failure_count"] != uint64(1) {
+		t.Fatalf("切代失败日志字段不符：%v", fields)
 	}
 }
 

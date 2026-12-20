@@ -242,7 +242,7 @@ const pageEnd = computed(() => state.value.offset + state.value.items.length)
       v-else-if="state.items.length === 0 && state.offset === 0 && state.total === 0"
       variant="empty"
       title="当前条件下还没有学习记录"
-      description="可以放宽筛选条件，或先在 AI 工作台里学习一段时间再来。"
+      description="可以放宽筛选条件，或先在 Polaris 里学习一段时间再来。"
     />
 
     <template v-else>
@@ -280,7 +280,7 @@ const pageEnd = computed(() => state.value.offset + state.value.items.length)
               <dd>
                 {{ event.conversationId ?? '未提供' }}
                 <span v-if="event.conversationId" class="field-hint">
-                  （可在 AI 工作台按会话查找）
+                  （可在 Polaris 按会话查找）
                 </span>
               </dd>
               <dt>来源运行</dt>

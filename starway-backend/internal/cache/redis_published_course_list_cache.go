@@ -6,9 +6,11 @@ import (
 	"encoding/base64" // 用无填充 URL 安全编码生成共享代号。
 	"errors"          // 识别 Redis 未命中与上下文取消错误。
 	"io"              // 读写随机源并绑定最小随机读取接口。
-	"time"            // 设置页面缓存生存时间和信封生成时刻。
+	mathrand "math/rand/v2"
+	"time" // 设置页面缓存生存时间和信封生成时刻。
 
 	"github.com/redis/go-redis/v9" // 读写已发布课程分页列表的 Redis 缓存。
+	"github.com/wxw-wxw-wxw/starway/internal/distributedlock"
 
 	"github.com/wxw-wxw-wxw/starway/internal/model" // 缓存公开课程列表的字段载体。
 )
@@ -117,6 +119,30 @@ func (c *RedisPublishedCourseListCache) Store(
 	generation string,
 	courses []model.Course,
 ) error {
+	return c.store(ctx, page, generation, courses, nil)
+}
+
+// StoreWithLease 写入原代号下的分页，并由 Redis 原子校验租约仍然有效。
+func (c *RedisPublishedCourseListCache) StoreWithLease(
+	ctx context.Context,
+	page PublishedCourseListPage,
+	generation string,
+	courses []model.Course,
+	lease *distributedlock.Lease,
+) error {
+	if lease == nil {
+		return distributedlock.ErrInvalidLockConfig
+	}
+	return c.store(ctx, page, generation, courses, lease)
+}
+
+func (c *RedisPublishedCourseListCache) store(
+	ctx context.Context,
+	page PublishedCourseListPage,
+	generation string,
+	courses []model.Course,
+	lease *distributedlock.Lease,
+) error {
 	if c == nil || c.client == nil {
 		return ErrPublishedCourseListCacheUnavailable
 	}
@@ -141,12 +167,16 @@ func (c *RedisPublishedCourseListCache) Store(
 		return err
 	}
 
-	if err := c.client.Set(
-		ctx,
-		publishedCourseListPageKey(c.namespace, generation, page),
-		data,
-		c.cacheTTL(),
-	).Err(); err != nil {
+	key := publishedCourseListPageKey(c.namespace, generation, page)
+	// 向下错开六分之一的生存时间，默认写入 25 到 30 秒。
+	ttl := c.cacheTTL()
+	maxJitterMilliseconds := ttl.Milliseconds() / 6
+	ttl -= time.Duration(mathrand.Int64N(maxJitterMilliseconds+1)) * time.Millisecond
+	if lease != nil {
+		_, err := lease.SetWhileOwned(ctx, key, data, ttl)
+		return err
+	}
+	if err := c.client.Set(ctx, key, data, ttl).Err(); err != nil {
 		return c.failRequest(ctx)
 	}
 
@@ -242,7 +272,7 @@ func (c *RedisPublishedCourseListCache) randomSource() io.Reader {
 	return c.random
 }
 
-// cacheTTL 返回页面缓存生存时间，零值对象退化为固定 30 秒。
+// cacheTTL 返回页面缓存生存时间上限，零值对象使用默认的 30 秒。
 func (c *RedisPublishedCourseListCache) cacheTTL() time.Duration {
 	if c == nil || c.ttl <= 0 {
 		return DefaultPublishedCourseListCacheTTL

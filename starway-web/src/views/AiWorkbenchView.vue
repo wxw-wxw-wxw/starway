@@ -6,7 +6,7 @@ import MessageBubble from '@/components/ai/MessageBubble.vue'
 import PinBar from '@/components/ai/PinBar.vue'
 import SidePanel from '@/components/ai/SidePanel.vue'
 import RunPanel from '@/components/ai/RunPanel.vue'
-import StateBlock from '@/components/StateBlock.vue'
+import PolarisMark from '@/components/PolarisMark.vue'
 import { usePin } from '@/pin/usePin'
 import { useSide } from '@/side/useSide'
 import { useWorkbench } from '@/workbench/useWorkbench'
@@ -329,19 +329,17 @@ onUnmounted(() => {
       <p v-if="state.sendNotice !== ''" class="notice-bar notice-bar--warning" role="status">
         {{ state.sendNotice }}
       </p>
-      <template v-if="currentConversation === null">
-        <StateBlock
-          variant="empty"
-          title="选择或新建一个会话"
-          description="从左侧选择一段对话，或开始一个新话题。"
-        />
+      <div v-if="currentConversation === null" class="polaris-welcome">
+        <PolarisMark />
+        <h1>Polaris</h1>
+        <p>从左侧选择一段对话，或开始一个新话题。</p>
         <el-button
           class="ai-workbench__empty-create"
           type="primary"
           @click="state.newConversationOpen = true"
           >新建会话</el-button
         >
-      </template>
+      </div>
 
       <template v-else>
         <header class="ai-workbench__head">

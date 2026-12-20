@@ -903,14 +903,15 @@ func TestDualPathEndToEnd_Integration(t *testing.T) {
 	}
 	assertDualPathE2ELedgerClosed(t, python, semanticFailureID)
 
-	// Exceed the unchanged real 120000-token budget through provider usage.
+	// Exceed the current 200000-token runtime budget through one provider response.
 	budgetID := "task17-budget-overdraw-" + aiImageE2ERandomHex(t, 8)
-	python.configureCase(t, budgetID, map[string]any{"usage_total": 120001})
+	const overdrawnProviderTotal = 200001
+	python.configureCase(t, budgetID, map[string]any{"usage_total": overdrawnProviderTotal})
 	budgetRun := askDualPathE2E(t, server, user, budgetID, "deep", "计量超额后不得安排核查。")
 	budgetEvents := streamDualPathE2E(t, server, user, budgetRun)
 	assertDualPathE2EFailed(t, env, budgetID, budgetEvents)
 	budgetFacts := assertDualPathE2ELedgerClosed(t, python, budgetID)
-	if budgetFacts["charged_tokens"] != float64(120001) || budgetFacts["model_requests_started"] != float64(1) ||
+	if budgetFacts["charged_tokens"] != float64(overdrawnProviderTotal) || budgetFacts["model_requests_started"] != float64(1) ||
 		budgetFacts["closed_reason"] != "token_overdrawn" {
 		t.Fatalf("原预算超额事实不符：%v", budgetFacts)
 	}

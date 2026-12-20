@@ -695,8 +695,9 @@ func main() {
 
 	// 已发布课程列表缓存复用上文的共享客户端与同一个健康探针：客户端已构造即注入，
 	// 即使启动探测暂时失败也由请求路径自行降级与恢复；没有共享客户端时保持 nil，
-	// 课程列表直接回源 PostgreSQL。这里不重新解析 REDIS_URL，也不为它单独关闭连接。
+	// 课程列表在实例内合并并限并发回源 PostgreSQL。缓存和回填锁共用同一连接池。
 	var publishedCourseListCache cache.PublishedCourseListCache
+	var publishedCourseListLease *distributedlock.RedisLeaseLock
 
 	if redisClient != nil {
 		redisCourseListCache, courseListCacheErr :=
@@ -712,13 +713,25 @@ func main() {
 			)
 		} else {
 			publishedCourseListCache = redisCourseListCache
+			lease, leaseErr := distributedlock.NewRedisLeaseLock(
+				redisClient,
+				cache.DefaultPublishedCourseListCacheNamespace+":refill",
+				redisHealth,
+			)
+			if leaseErr != nil {
+				appLogger.Warn("published course list lease initialization failed", zap.Error(leaseErr))
+			} else {
+				publishedCourseListLease = lease
+			}
 		}
 	}
 
-	courseService := service.NewCourseService(
+	courseService := service.NewCourseServiceWithPublishedListCache(
 		userRepository,
 		courseRepository,
 		publishedCourseListCache,
+		appLogger,
+		publishedCourseListLease,
 	)
 
 	enrollmentService := service.NewEnrollmentService(

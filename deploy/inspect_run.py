@@ -26,6 +26,14 @@ MAX_LINE_BYTES = 8 * 1024
 MAX_RECORDS = 1024
 TIMEOUT_SECONDS = 15
 
+_VALIDATION_CODES = {
+    "invalid_json", "missing_field", "unexpected_field", "invalid_enum", "invalid_type",
+    "invalid_length", "schema_mismatch", "validator_error", "checker_approved_has_issues",
+    "checker_approved_has_clarification", "checker_not_checked", "checker_revision_missing_issues",
+    "checker_revision_has_clarification", "checker_clarification_missing", "checker_clarification_has_issues",
+}
+_CALCULATION_CODES = {"input_rejected", "execution_failed", "scope_unproven", "variable_ambiguous", "verification_incomplete"}
+
 # The container performs fixed-path scanning and identity filtering. Raw log
 # lines never cross the process boundary.
 _CONTAINER_READER = r'''
@@ -34,6 +42,8 @@ from pathlib import Path
 from uuid import UUID
 from datetime import datetime
 args = sys.argv[1:]
+validation_codes = __VALIDATION_CODES__
+calculation_codes = __CALCULATION_CODES__
 def arg_value(name):
     try: return args[args.index(name) + 1]
     except (ValueError, IndexError): return None
@@ -58,6 +68,7 @@ try:
 except OSError:
     status = "unavailable"
 allowed = {
+ "calculation_failure": {"role", "sequence", "replayed", "items"},
  "stage_result": {"stage", "outcome", "attempt", "decision", "checks_total", "checks_skipped", "blocked"},
  "outlet_selected": {"outlet", "fallback_reasons"},
  "generation_end": {"status", "truncated"},
@@ -128,6 +139,22 @@ for path in files:
                     or obj.get("stage") not in {"draft_generation", "deterministic_verification", "semantic_verification", "revision", "rendering"}
                     or obj.get("outcome") not in {"succeeded", "failed", "skipped", "not_run"}):
                     bad += 1; continue
+            if event == "calculation_failure":
+                items = obj.get("items")
+                if (type(obj.get("role")) is not str or obj["role"] not in {"solver", "checker"}
+                    or type(obj.get("sequence")) is not int or obj["sequence"] < 1
+                    or type(obj.get("replayed")) is not bool or type(items) is not list or not 1 <= len(items) <= 16):
+                    bad += 1; continue
+                seen = set()
+                malformed = False
+                for item in items:
+                    if (type(item) is not dict or set(item) != {"index", "operation", "reason"}
+                        or type(item.get("index")) is not int or not 1 <= item["index"] <= 16 or item["index"] in seen
+                        or type(item.get("operation")) is not str or item["operation"] not in {"simplify", "differentiate", "integrate", "definite_integral", "limit", "solve"}
+                        or type(item.get("reason")) is not str or item["reason"] not in calculation_codes):
+                        malformed = True; break
+                    seen.add(item["index"])
+                if malformed: bad += 1; continue
             if event == "dual_path_result_prepared":
                 if (type(obj.get("execution_path")) is not str or obj.get("execution_path") not in {"simple_workflow", "agent"}
                     or type(obj.get("result_kind")) is not str or obj.get("result_kind") not in {"answer", "clarification"}
@@ -160,8 +187,8 @@ for path in files:
                 last_role, last_stage, last_status = (obj.get(k) for k in ("last_observed_role", "last_observed_stage", "last_observed_status"))
                 model_role, model_stage, model_status = (obj.get(k) for k in ("last_model_role", "last_model_stage", "last_model_status"))
                 model_stages = {"classifier": {"classifying"}, "simple_generator": {"generating_candidate"}, "solver": {"generating_candidate", "revising"}, "checker": {"checking"}}
-                if (type(obj.get("failure_kind")) is not str or obj["failure_kind"] not in {"model_client_error", "other_error"}
-                    or type(obj.get("failure_code")) is not str or obj["failure_code"] not in model_codes | {"unclassified"}
+                if (type(obj.get("failure_kind")) is not str or obj["failure_kind"] not in {"model_client_error", "domain_error", "other_error"}
+                    or type(obj.get("failure_code")) is not str or obj["failure_code"] not in model_codes | {"unclassified", "evidence_reference_invalid", "upgrade_path_unavailable", "calculation_tool_failed"}
                     or (last_role is not None and (type(last_role) is not str or last_role not in roles))
                     or (last_stage is not None and (type(last_stage) is not str or last_stage not in stages))
                     or (last_status is not None and (type(last_status) is not str or last_status not in statuses))
@@ -182,6 +209,10 @@ for path in files:
                 for attempt in attempts:
                     if type(attempt) is not dict:
                         malformed = True; break
+                    validation = attempt.get("validation_errors", [])
+                    if (type(validation) is not list or len(validation) > 8
+                        or any(type(code) is not str or code not in validation_codes for code in validation)):
+                        malformed = True; break
                     if (attempt.get("role") is not None and attempt.get("role") not in roles - {"system"}
                         or attempt.get("attempt_kind") is not None and attempt.get("attempt_kind") not in {"original", "technical_retry", "format_repair"}
                         or attempt.get("outcome") is not None and attempt.get("outcome") not in {"completed", "truncated", "refused", "empty", "bad_shape", "unknown_finish_reason"}
@@ -193,7 +224,7 @@ for path in files:
                         or attempt.get("is_estimated") is not None and type(attempt.get("is_estimated")) is not bool):
                         malformed = True; break
                     invalid = attempt.get("invalid_fields", [])
-                    if type(invalid) is not list or len(invalid) > 9 or any(type(name) is not str or name not in {"record", "role", "attempt_kind", "outcome", "finish_label", "failure_code", "duration_ms", "charge"} for name in invalid):
+                    if type(invalid) is not list or len(invalid) > 10 or any(type(name) is not str or name not in {"record", "role", "attempt_kind", "outcome", "finish_label", "failure_code", "duration_ms", "charge", "validation_errors"} for name in invalid):
                         malformed = True; break
                     charge_fields = (attempt.get("charged_tokens"), attempt.get("charge_source"), attempt.get("is_estimated"))
                     if ((charge_fields[0] is None) != (charge_fields[1] is None)
@@ -203,9 +234,11 @@ for path in files:
                 if (malformed or (available and len(attempts) != min(count, 3))
                     or (not available and attempts)
                     or obj["attempts_truncated"] is not (available and count is not None and count > 3)
+                    or (obj["failure_kind"] == "model_client_error" and obj["failure_code"] not in model_codes | {"unclassified"})
+                    or (obj["failure_kind"] == "domain_error" and (obj["failure_code"] not in {"evidence_reference_invalid", "upgrade_path_unavailable", "calculation_tool_failed"} or available))
                     or (obj["failure_kind"] == "other_error" and (obj["failure_code"] != "unclassified" or available))):
                     bad += 1; continue
-                attempt_fields = {"role", "attempt_kind", "outcome", "finish_label", "failure_code", "duration_ms", "charged_tokens", "charge_source", "is_estimated", "invalid_fields"}
+                attempt_fields = {"role", "attempt_kind", "outcome", "finish_label", "failure_code", "duration_ms", "charged_tokens", "charge_source", "is_estimated", "invalid_fields", "validation_errors"}
                 base["attempts"] = [
                     {name: attempt[name] for name in attempt_fields if name in attempt}
                     for attempt in attempts
@@ -238,6 +271,8 @@ if len(encoded.encode("utf-8")) > 900 * 1024:
     encoded = json.dumps({"scan_status":"truncated","matches":0,"bad_lines":bad,"ambiguous":False,"records":[]}, separators=(",", ":"))
 print(encoded)
 '''
+_CONTAINER_READER = _CONTAINER_READER.replace("__VALIDATION_CODES__", repr(_VALIDATION_CODES))
+_CONTAINER_READER = _CONTAINER_READER.replace("__CALCULATION_CODES__", repr(_CALCULATION_CODES))
 
 
 def _validated_uuid(value: str | None, option: str) -> str | None:
@@ -269,6 +304,7 @@ def _safe_result(
     }
     records: list[dict[str, object]] = []
     allowed = {
+        "calculation_failure": {"role", "sequence", "replayed", "items"},
         "stage_result": {"stage", "outcome", "attempt", "decision", "checks_total", "checks_skipped", "blocked"},
         "outlet_selected": {"outlet", "fallback_reasons"},
         "generation_end": {"status", "truncated"},
@@ -319,7 +355,23 @@ def _safe_result(
                 projected["invalid_fields"] = invalid_fields
             if event == "input_rejected" and not invalid_fields:
                 raise ValueError
-            if event == "stage_result":
+            if event == "calculation_failure":
+                items = item.get("items")
+                if (type(item.get("role")) is not str or item["role"] not in {"solver", "checker"}
+                    or type(item.get("sequence")) is not int or item["sequence"] < 1
+                    or type(item.get("replayed")) is not bool or type(items) is not list or not 1 <= len(items) <= 16):
+                    raise ValueError
+                seen = set()
+                for row in items:
+                    if (type(row) is not dict or set(row) != {"index", "operation", "reason"}
+                        or type(row.get("index")) is not int or not 1 <= row["index"] <= 16 or row["index"] in seen
+                        or type(row.get("operation")) is not str or row["operation"] not in {"simplify", "differentiate", "integrate", "definite_integral", "limit", "solve"}
+                        or type(row.get("reason")) is not str or row["reason"] not in _CALCULATION_CODES):
+                        raise ValueError
+                    seen.add(row["index"])
+                projected.update({"role": item["role"], "sequence": item["sequence"],
+                                  "replayed": item["replayed"], "items": [dict(row) for row in items]})
+            elif event == "stage_result":
                 if type(item.get("stage")) is not str or item.get("stage") not in allowed_stages or type(item.get("outcome")) is not str or item.get("outcome") not in allowed_outcomes or type(item.get("attempt")) is not int or item["attempt"] < 1:
                     raise ValueError
                 projected.update({"stage": item["stage"], "outcome": item["outcome"], "attempt": item["attempt"]})
@@ -377,8 +429,8 @@ def _safe_result(
                 last_role, last_stage, last_status = (item.get(k) for k in ("last_observed_role", "last_observed_stage", "last_observed_status"))
                 model_role, model_stage, model_status = (item.get(k) for k in ("last_model_role", "last_model_stage", "last_model_status"))
                 model_stages = {"classifier": {"classifying"}, "simple_generator": {"generating_candidate"}, "solver": {"generating_candidate", "revising"}, "checker": {"checking"}}
-                if (type(item.get("failure_kind")) is not str or item["failure_kind"] not in {"model_client_error", "other_error"}
-                    or type(item.get("failure_code")) is not str or item["failure_code"] not in model_codes | {"unclassified"}
+                if (type(item.get("failure_kind")) is not str or item["failure_kind"] not in {"model_client_error", "domain_error", "other_error"}
+                    or type(item.get("failure_code")) is not str or item["failure_code"] not in model_codes | {"unclassified", "evidence_reference_invalid", "upgrade_path_unavailable", "calculation_tool_failed"}
                     or (last_role is not None and (type(last_role) is not str or last_role not in roles))
                     or (last_stage is not None and (type(last_stage) is not str or last_stage not in stages))
                     or (last_status is not None and (type(last_status) is not str or last_status not in statuses))
@@ -396,9 +448,13 @@ def _safe_result(
                     or type(item.get("attempts_truncated")) is not bool or type(item.get("truncated")) is not bool):
                     raise ValueError
                 safe_attempts = []
-                attempt_fields = {"role", "attempt_kind", "outcome", "finish_label", "failure_code", "duration_ms", "charged_tokens", "charge_source", "is_estimated", "invalid_fields"}
+                attempt_fields = {"role", "attempt_kind", "outcome", "finish_label", "failure_code", "duration_ms", "charged_tokens", "charge_source", "is_estimated", "invalid_fields", "validation_errors"}
                 for attempt in attempts:
                     if type(attempt) is not dict:
+                        raise ValueError
+                    validation = attempt.get("validation_errors", [])
+                    if (type(validation) is not list or len(validation) > 8
+                        or any(type(code) is not str or code not in _VALIDATION_CODES for code in validation)):
                         raise ValueError
                     if (attempt.get("role") is not None and (type(attempt["role"]) is not str or attempt["role"] not in roles - {"system"})
                         or attempt.get("attempt_kind") is not None and (type(attempt["attempt_kind"]) is not str or attempt["attempt_kind"] not in {"original", "technical_retry", "format_repair"})
@@ -411,7 +467,7 @@ def _safe_result(
                         or attempt.get("is_estimated") is not None and type(attempt["is_estimated"]) is not bool):
                         raise ValueError
                     invalid = attempt.get("invalid_fields", [])
-                    if type(invalid) is not list or len(invalid) > 9 or any(type(name) is not str or name not in {"record", "role", "attempt_kind", "outcome", "finish_label", "failure_code", "duration_ms", "charge"} for name in invalid):
+                    if type(invalid) is not list or len(invalid) > 10 or any(type(name) is not str or name not in {"record", "role", "attempt_kind", "outcome", "finish_label", "failure_code", "duration_ms", "charge", "validation_errors"} for name in invalid):
                         raise ValueError
                     charge_values = (attempt.get("charged_tokens"), attempt.get("charge_source"), attempt.get("is_estimated"))
                     if ((charge_values[0] is None) != (charge_values[1] is None)
@@ -424,6 +480,10 @@ def _safe_result(
                 if item["attempts_truncated"] is not (available and count is not None and count > 3):
                     raise ValueError
                 if item["failure_kind"] == "other_error" and (item["failure_code"] != "unclassified" or available):
+                    raise ValueError
+                if item["failure_kind"] == "model_client_error" and item["failure_code"] not in model_codes | {"unclassified"}:
+                    raise ValueError
+                if item["failure_kind"] == "domain_error" and (item["failure_code"] not in {"evidence_reference_invalid", "upgrade_path_unavailable", "calculation_tool_failed"} or available):
                     raise ValueError
                 projected.update({name: item.get(name) for name in allowed[event] if name != "attempts"})
                 projected["attempts"] = safe_attempts

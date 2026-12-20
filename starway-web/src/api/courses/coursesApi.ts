@@ -5,6 +5,7 @@ import type { RequestScope, SessionStore } from '@/auth/sessionStore'
 import {
   parseCourse,
   parseCoursePage,
+  parsePublishedCoursePage,
   parseEnrollment,
   parseEnrolledCoursePage,
   parseLesson,
@@ -19,6 +20,7 @@ import type {
   Lesson,
   LessonProgress,
   Page,
+  PublishedCoursePage,
 } from './parse'
 import type { CourseStatusTarget } from './enums'
 
@@ -46,6 +48,14 @@ export interface CourseDetailsInput {
   description?: string | null
   capacity?: number | null
 }
+
+export type CourseListSearchField = 'course_name' | 'teacher_name' | 'teacher_id'
+export type TeacherNameMatch = 'exact' | 'partial'
+
+type PublishedCourseQuery = {
+  limit?: number
+  search?: { field: CourseListSearchField; keyword: string; match?: TeacherNameMatch }
+} & ({ offset?: number; cursor?: never } | { offset?: never; cursor: string })
 
 export interface CreateLessonInput {
   title: string
@@ -93,13 +103,21 @@ function pageQuery(page: { limit?: number; offset?: number }): string {
 export function createCoursesApi(session: SessionStore) {
   /** 课程广场：已发布课程，任何 active 用户都能读。 */
   async function listPublishedCourses(
-    page: { limit?: number; offset?: number },
+    page: PublishedCourseQuery,
     scope?: RequestScope,
-  ): Promise<Page<Course>> {
-    const result = await session.authedRequestJson(`${COURSE_PATHS.courses}${pageQuery(page)}`, {
+  ): Promise<PublishedCoursePage> {
+    const query = new URLSearchParams(pageQuery(page))
+    if (page.cursor !== undefined) query.set('cursor', page.cursor)
+    if (page.search !== undefined) {
+      query.set('search_by', page.search.field)
+      query.set('q', page.search.keyword)
+      if (page.search.match !== undefined) query.set('match', page.search.match)
+    }
+    const suffix = query.size === 0 ? '' : `?${query.toString()}`
+    const result = await session.authedRequestJson(`${COURSE_PATHS.courses}${suffix}`, {
       scope,
     })
-    return parseOrThrow(parseCoursePage(result.json), 'course list')
+    return parsePublishedCoursePage(result.json)
   }
 
   /** 教师自己的课程（`/courses/mine` 只对 teacher 开放，admin 也会被拒）。 */

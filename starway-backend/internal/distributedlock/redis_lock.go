@@ -59,11 +59,22 @@ end
 return 0
 `
 
+// setWhileOwnedScriptSource 在同一条 Redis 命令内校验租约并写入带 TTL 的缓存页。
+const setWhileOwnedScriptSource = `
+if redis.call('GET', KEYS[1]) == ARGV[1] then
+    redis.call('SET', KEYS[2], ARGV[2], 'PX', ARGV[3])
+    return 1
+end
+
+return 0
+`
+
 // 脚本对象在包级共享：redis.Script 在构造时预计算 SHA，运行期字段只读，
 // 由驱动负责 EVALSHA 与 NOSCRIPT 回退，因此并发使用是安全的。
 var renewLockScript = redis.NewScript(renewLockScriptSource)
 
 var releaseLockScript = redis.NewScript(releaseLockScriptSource)
+var setWhileOwnedScript = redis.NewScript(setWhileOwnedScriptSource)
 
 // defaultLockRandom 是生产默认随机源：crypto/rand.Reader 明确支持并发读取，
 // 因此同一个锁组件可以被多个 goroutine 同时使用。
@@ -143,6 +154,7 @@ func (l *Lease) Renew(ctx context.Context, ttl time.Duration) (bool, error) {
 	return l.runOwnerScript(
 		ctx,
 		renewLockScript,
+		[]string{l.lockKey},
 		l.owner,
 		strconv.FormatInt(ttl.Milliseconds(), 10),
 	)
@@ -167,7 +179,29 @@ func (l *Lease) Release(ctx context.Context) (bool, error) {
 	}
 
 	// 释放不接受 TTL 参数：脚本只比较持有者后删除自己的锁。
-	return l.runOwnerScript(ctx, releaseLockScript, l.owner)
+	return l.runOwnerScript(ctx, releaseLockScript, []string{l.lockKey}, l.owner)
+}
+
+// SetWhileOwned 仅在租约仍归当前持有者时写入目标键，false 表示租约已丢失。
+func (l *Lease) SetWhileOwned(
+	ctx context.Context,
+	key string,
+	value []byte,
+	ttl time.Duration,
+) (bool, error) {
+	if !l.usable() || ctx == nil || key == "" || key == l.lockKey {
+		return false, ErrInvalidLockConfig
+	}
+	if err := ctx.Err(); err != nil {
+		return false, err
+	}
+	if err := validateLockTTL(ttl); err != nil {
+		return false, err
+	}
+
+	return l.runOwnerScript(
+		ctx, setWhileOwnedScript, []string{l.lockKey, key}, l.owner, string(value), strconv.FormatInt(ttl.Milliseconds(), 10),
+	)
 }
 
 // prepareAcquire 完成获取前的全部本地工作：参数校验与持有者标识生成。
@@ -222,6 +256,7 @@ func (l *RedisLeaseLock) prepareAcquire(
 func (l *Lease) runOwnerScript(
 	ctx context.Context,
 	script *redis.Script,
+	keys []string,
 	args ...string,
 ) (bool, error) {
 
@@ -233,7 +268,7 @@ func (l *Lease) runOwnerScript(
 	reply, err := script.Run(
 		ctx,
 		l.executor,
-		[]string{l.lockKey},
+		keys,
 		argumentValues...,
 	).Result()
 	if err != nil {

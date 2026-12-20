@@ -19,8 +19,7 @@ import type { CourseStatus, EnrollmentStatus } from './enums'
  * 两条硬要求：
  * 1. `updated_at` **保留服务端返回的原始字符串**。课程乐观锁的令牌就是这个时间戳，
  *    经 JS `Date` 重编码会丢掉微秒精度（服务端按数据库值比较），必然 409。
- * 2. 列表只有 `{items, limit, offset}`，**没有 total / has_more**，
- *    所以这里不合成任何「总数」，也不把数组长度当总数。
+ * 2. 分页信息只使用服务端明确返回的字段。
  *
  * 所有「必填字段」用非空读取器：缺失、null、类型不对都是报文损坏，不静默降级。
  */
@@ -79,6 +78,10 @@ export interface Page<T> {
   items: T[]
   limit: number
   offset: number
+}
+
+export interface PublishedCoursePage extends Page<Course> {
+  nextCursor?: string
 }
 
 /** 课时列表接口连分页字段都不给，只有 items。 */
@@ -185,6 +188,17 @@ export function parseCoursePage(input: unknown): Page<Course> {
     items: readArray(record, 'items', 'course_page').map(parseCourse),
     ...readPageShape(record, 'course_page'),
   }
+}
+
+export function parsePublishedCoursePage(input: unknown): PublishedCoursePage {
+  const record = expectObject(input, 'course_page')
+  const page = parseCoursePage(record)
+  const nextCursor = readStrictOptionalString(record, 'next_cursor', 'course_page')
+  if (nextCursor === null) return page
+  if (!/^[A-Za-z0-9_-]{1,256}$/.test(nextCursor)) {
+    throw malformedResponseError('course_page.next_cursor')
+  }
+  return { ...page, nextCursor }
 }
 
 export function parseEnrolledCoursePage(input: unknown): Page<EnrolledCourse> {

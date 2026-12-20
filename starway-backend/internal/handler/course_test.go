@@ -40,10 +40,13 @@ type fakeCourseHandlerService struct {
 
 	listMyCalled        bool
 	listPublishedCalled bool
+	receivedSearch      model.CourseSearch
 
 	receivedListUserID string
 	receivedLimit      int
 	receivedOffset     int
+	receivedCursor     string
+	nextCursor         string
 
 	courses          []model.Course
 	listMyErr        error
@@ -163,23 +166,25 @@ func (f *fakeCourseHandlerService) ListMyCourses(
 	return f.courses, nil
 }
 
-func (f *fakeCourseHandlerService) ListPublishedCourses(
-	ctx context.Context,
+func (f *fakeCourseHandlerService) ListPublishedCoursePage(
+	_ context.Context,
 	userID string,
+	search *model.CourseSearch,
 	limit int,
 	offset int,
-) ([]model.Course, error) {
-
-	f.listPublishedCalled = true
+	cursor string,
+) (service.PublishedCoursePage, error) {
+	if search == nil {
+		f.listPublishedCalled = true
+	} else {
+		f.receivedSearch = *search
+	}
 	f.receivedListUserID = userID
 	f.receivedLimit = limit
 	f.receivedOffset = offset
+	f.receivedCursor = cursor
 
-	if f.listPublishedErr != nil {
-		return nil, f.listPublishedErr
-	}
-
-	return f.courses, nil
+	return service.PublishedCoursePage{Courses: f.courses, NextCursor: f.nextCursor}, f.listPublishedErr
 }
 
 func performCreateCourseRequest(
@@ -895,6 +900,74 @@ func TestCourseHandler_ListPublished_Success(
 	}
 }
 
+func TestCourseHandler_ListPublished_RoutesSearchWithPagination(t *testing.T) {
+	courseService := &fakeCourseHandlerService{}
+	handler := NewCourseHandler(courseService, zap.NewNop())
+	response := performCourseListRequest(t, handler, "/courses?search_by=teacher_name&q=Chen&match=partial&limit=20&offset=40", "student-123", false)
+	wantSearch := model.CourseSearch{Field: model.CourseSearchByTeacherName, Keyword: "Chen", Match: model.TeacherNameMatchPartial}
+	if response.Code != http.StatusOK || courseService.listPublishedCalled ||
+		courseService.receivedSearch != wantSearch || courseService.receivedListUserID != "student-123" ||
+		courseService.receivedLimit != 20 || courseService.receivedOffset != 40 {
+		t.Fatalf("unexpected search request or response: status=%d service=%+v", response.Code, courseService)
+	}
+	var body courseListResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Items == nil || len(body.Items) != 0 || body.Offset != 40 {
+		t.Fatalf("expected a paginated empty search result, got %+v", body)
+	}
+}
+
+func TestCourseHandler_ListPublished_CursorContract(t *testing.T) {
+	fake := &fakeCourseHandlerService{nextCursor: "next-page"}
+	handler := NewCourseHandler(fake, zap.NewNop())
+	response := performCourseListRequest(t, handler, "/courses?limit=20&cursor=some-page&search_by=course_name&q=Go", "student-123", false)
+	var page courseListResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &page); err != nil {
+		t.Fatal(err)
+	}
+	if response.Code != http.StatusOK || fake.receivedCursor != "some-page" || fake.receivedSearch.Keyword != "Go" || page.NextCursor != "next-page" {
+		t.Fatalf("cursor request or response not propagated: %d / %+v / %+v", response.Code, fake, page)
+	}
+
+	// Both paths are rejected before the concrete service needs a repository or an account lookup.
+	handler = NewCourseHandler(service.NewCourseService(nil, nil), zap.NewNop())
+	for target, code := range map[string]string{
+		"/courses?limit=20&offset=400":                   "course_cursor_required",
+		"/courses?cursor=some-page&offset=0":             "invalid_course_cursor",
+		"/courses?cursor=":                               "invalid_course_cursor",
+		"/courses?cursor=not-a-valid-course-cursor":      "invalid_course_cursor",
+		"/courses?search_by=course_name&q=Go&offset=400": "course_cursor_required",
+	} {
+		response := performCourseListRequest(t, handler, target, "student-123", false)
+		var body errorResponse
+		if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+			t.Fatal(err)
+		}
+		if response.Code != http.StatusBadRequest || body.Code != code {
+			t.Errorf("%s: got %d / %s, want HTTP 400 / %s", target, response.Code, body.Code, code)
+		}
+	}
+}
+
+func TestCourseHandler_ListPublished_OverloadedReturnsRetryableResponse(t *testing.T) {
+	courseService := &fakeCourseHandlerService{listPublishedErr: service.ErrPublishedCourseListBusy}
+	handler := NewCourseHandler(courseService, zap.NewNop())
+	response := performCourseListRequest(t, handler, "/courses", "student-123", false)
+
+	if response.Code != http.StatusServiceUnavailable || response.Header().Get("Retry-After") != "1" {
+		t.Fatalf("expected HTTP 503 with Retry-After, got %d with %v", response.Code, response.Header())
+	}
+	var body errorResponse
+	if err := json.Unmarshal(response.Body.Bytes(), &body); err != nil {
+		t.Fatal(err)
+	}
+	if body.Code != "course_list_busy" {
+		t.Fatalf("unexpected error code %q", body.Code)
+	}
+}
+
 func TestCourseHandler_ListPublished_EmptyUsesDefaultLimit(
 	t *testing.T,
 ) {
@@ -1176,6 +1249,12 @@ func TestCourseHandler_List_ServiceErrors(
 			err:            service.ErrInvalidCoursePagination,
 			expectedStatus: http.StatusBadRequest,
 			expectedCode:   "invalid_pagination",
+		},
+		{
+			name:           "invalid_course_search",
+			err:            service.ErrInvalidCourseSearch,
+			expectedStatus: http.StatusBadRequest,
+			expectedCode:   "invalid_course_search",
 		},
 		{
 			name:           "listing_forbidden",

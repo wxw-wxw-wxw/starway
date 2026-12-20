@@ -1846,8 +1846,27 @@ func TestReviewSessionServiceSubmitReviewAnswerForItem(t *testing.T) {
 	if store.answerInput.SessionID != reviewSessionServiceID {
 		t.Fatalf("题目应解析成它所属的会话，实际 %q", store.answerInput.SessionID)
 	}
+	if store.answerInput.ItemID != reviewSessionServiceItemID {
+		t.Fatal("按题目提交必须把路径题目绑定传入事务")
+	}
 	if store.answerInput.Answer != "用导数判断单调性" {
 		t.Fatalf("答案应去掉首尾空白，实际 %q", store.answerInput.Answer)
+	}
+}
+
+func TestReviewSessionServiceSubmitReviewAnswerForItemReplaysCompletedOwnedRun(t *testing.T) {
+	service, _, store := newReviewSessionServiceFixture()
+	store.runContext = &repository.ReviewRunContext{
+		Run:     model.AgentRun{Mode: model.AgentRunModeReviewEvaluate},
+		Session: model.ReviewSession{ID: reviewSessionServiceID, Status: model.ReviewSessionStatusCompleted},
+		Item:    model.ReviewItem{ID: reviewSessionServiceItemID},
+	}
+	if _, err := service.SubmitReviewAnswerForItem(context.Background(), reviewSessionServiceUserID,
+		reviewSessionServiceItemID, SubmitReviewAnswerInput{Answer: "原答案", RequestID: reviewSessionServiceRequestID}); err != nil {
+		t.Fatal(err)
+	}
+	if store.answerInput == nil || store.answerInput.SessionID != reviewSessionServiceID || store.answerInput.ItemID != reviewSessionServiceItemID {
+		t.Fatal("终态重放必须回到原场次和原题的事务核对，不依赖新活动场次")
 	}
 }
 

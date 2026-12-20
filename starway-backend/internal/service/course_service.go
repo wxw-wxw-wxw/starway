@@ -5,11 +5,16 @@ import (
 	"encoding/hex"
 	"errors"
 	"strings"
+	"sync/atomic"
 	"time"
 	"unicode/utf8"
 
 	"github.com/wxw-wxw-wxw/starway/internal/cache" // 为已发布课程分页列表旁路读写共享缓存。
+	"github.com/wxw-wxw-wxw/starway/internal/distributedlock"
 	"github.com/wxw-wxw-wxw/starway/internal/model"
+	"github.com/wxw-wxw-wxw/starway/internal/repository"
+	"go.uber.org/zap"
+	"golang.org/x/sync/singleflight"
 )
 
 const (
@@ -18,6 +23,8 @@ const (
 
 	// MaxCourseListLimit 是课程列表单次最多返回数量。
 	MaxCourseListLimit = 100
+
+	publishedCourseListInvalidationTimeout = 500 * time.Millisecond
 )
 
 // ErrCourseDetailsUpdateForbidden 表示当前用户无权修改课程基本信息。
@@ -155,6 +162,15 @@ type CourseRepository interface {
 		limit int,
 		offset int,
 	) ([]model.Course, error)
+
+	SearchPublished(
+		ctx context.Context,
+		search model.CourseSearch,
+		limit int,
+		offset int,
+	) ([]model.Course, error)
+
+	ListPublishedAfter(context.Context, *model.CourseSearch, int, model.PublishedCoursePosition) ([]model.Course, error)
 }
 
 // CourseService 负责课程相关的业务逻辑。
@@ -162,30 +178,57 @@ type CourseService struct {
 	userReader       CourseUserReader
 	courseRepository CourseRepository
 
-	// publishedCourseListCache 只优化已发布分页列表；未注入时为 nil，直接查 PostgreSQL。
-	publishedCourseListCache cache.PublishedCourseListCache
+	// 普通列表与搜索共享课程查询额度。用户状态校验仍在每次请求上执行。
+	publishedCourseListCache   cache.PublishedCourseListCache
+	publishedCourseListLease   *distributedlock.RedisLeaseLock
+	publishedCourseListFlights singleflight.Group
+	publishedCourseListSlots   chan struct{}
+	publishedCourseSearchSlots chan struct{}
+	publishedCourseListCircuit publishedCourseListCacheCircuit
+	teacherNames               teacherNameBloom
+	courseUUIDs                courseUUIDBloom
+	searchMisses               recentSearchMisses
+	logger                     *zap.Logger
+	invalidationFailures       atomic.Uint64
 }
 
 // NewCourseService 创建课程业务服务。
 //
-// 缓存是可选依赖：不传或传 nil 时列表读取直接回源 PostgreSQL。最多使用第一个缓存，
-// 不构建多级缓存链；服务层也不解析 Redis 地址，不持有 Redis 客户端。
+// 缓存是可选依赖；未注入时列表在实例内合并、限并发查询 PostgreSQL。
 func NewCourseService(
 	userReader CourseUserReader,
 	courseRepository CourseRepository,
 	publishedCourseListCaches ...cache.PublishedCourseListCache,
 ) *CourseService {
 
-	courseService := &CourseService{
-		userReader:       userReader,
-		courseRepository: courseRepository,
-	}
-
+	var publishedCourseListCache cache.PublishedCourseListCache
 	if len(publishedCourseListCaches) > 0 {
-		courseService.publishedCourseListCache = publishedCourseListCaches[0]
+		publishedCourseListCache = publishedCourseListCaches[0]
 	}
 
-	return courseService
+	return NewCourseServiceWithPublishedListCache(userReader, courseRepository, publishedCourseListCache, nil)
+}
+
+// NewCourseServiceWithPublishedListCache 创建带课程列表缓存和失效日志的课程服务。
+func NewCourseServiceWithPublishedListCache(
+	userReader CourseUserReader,
+	courseRepository CourseRepository,
+	publishedCourseListCache cache.PublishedCourseListCache,
+	logger *zap.Logger,
+	leaseLocks ...*distributedlock.RedisLeaseLock,
+) *CourseService {
+	service := &CourseService{
+		userReader:                 userReader,
+		courseRepository:           courseRepository,
+		publishedCourseListCache:   publishedCourseListCache,
+		publishedCourseListSlots:   make(chan struct{}, publishedCourseListMaxQueries),
+		publishedCourseSearchSlots: make(chan struct{}, publishedCourseSearchMaxQueries),
+		logger:                     logger,
+	}
+	if _, supportsLease := publishedCourseListCache.(leasedPublishedCourseListCache); supportsLease && len(leaseLocks) > 0 {
+		service.publishedCourseListLease = leaseLocks[0]
+	}
+	return service
 }
 
 // CreateCourse 验证当前用户和课程信息，并创建一门草稿课程。
@@ -257,13 +300,13 @@ func (s *CourseService) GetCourse(
 		return nil, ErrInvalidCourseID
 	}
 
-	user, err := s.getActiveUser(
-		ctx,
-		userID,
-	)
+	user, absent, err := s.authorizeCourseUUIDSearch(ctx, userID, courseID, false)
 
 	if err != nil {
 		return nil, err
+	}
+	if absent {
+		return nil, repository.ErrCourseNotFound
 	}
 
 	course, err := s.courseRepository.GetByID(
@@ -361,9 +404,7 @@ func (s *CourseService) UpdateCourseStatus(
 	if course.Status == model.CourseStatusPublished ||
 		newStatus == model.CourseStatusPublished {
 
-		s.invalidatePublishedCourseListBestEffort(
-			ctx,
-		)
+		s.invalidatePublishedCourseListBestEffort(ctx, course.ID)
 	}
 
 	return updatedCourse, nil
@@ -478,9 +519,7 @@ func (s *CourseService) UpdateCourseDetails(
 	// 草稿内容不会出现在公开列表里，只有已发布课程的修改才需要失效。
 	if course.Status == model.CourseStatusPublished {
 
-		s.invalidatePublishedCourseListBestEffort(
-			ctx,
-		)
+		s.invalidatePublishedCourseListBestEffort(ctx, course.ID)
 	}
 
 	return updatedCourse, nil
@@ -526,8 +565,7 @@ func (s *CourseService) ListMyCourses(
 
 // ListPublishedCourses 查询当前用户可以查看的已发布课程。
 //
-// 读取顺序固定为：校验用户、规范化分页、查缓存、未命中回源、用原代号回填。
-// 缓存只影响是否访问课程仓储，不影响权限判断，也不会把缓存故障变成业务错误。
+// 每个请求独立校验用户和分页参数，再参与课程列表的缓存读或合并回源。
 func (s *CourseService) ListPublishedCourses(
 	ctx context.Context,
 	userID string,
@@ -545,7 +583,7 @@ func (s *CourseService) ListPublishedCourses(
 		return nil, err
 	}
 
-	limit, offset, err = normalizeCoursePagination(
+	limit, offset, err = normalizePublishedCoursePagination(
 		limit,
 		offset,
 	)
@@ -554,63 +592,102 @@ func (s *CourseService) ListPublishedCourses(
 		return nil, err
 	}
 
-	if s.publishedCourseListCache == nil {
-		return s.courseRepository.ListPublished(
-			ctx,
-			limit,
-			offset,
-		)
-	}
-
-	// 缓存与仓储必须使用规范化之后的同一组分页参数。
-	page := cache.PublishedCourseListPage{
+	return s.readPublishedCourseList(ctx, cache.PublishedCourseListPage{
 		Limit:  limit,
 		Offset: offset,
+	})
+}
+
+// ErrInvalidCourseSearch 表示课程广场的搜索字段或关键词无效。
+var ErrInvalidCourseSearch = errors.New("invalid course search")
+
+// SearchPublishedCourses 按课程名或教师信息查询可在课程广场展示的课程。
+func (s *CourseService) SearchPublishedCourses(
+	ctx context.Context,
+	userID string,
+	search model.CourseSearch,
+	limit int,
+	offset int,
+) ([]model.Course, error) {
+	limit, offset, err := normalizePublishedCoursePagination(limit, offset)
+	if err != nil {
+		return nil, err
 	}
+	search, err = normalizeCourseSearch(search)
+	if err != nil {
+		return nil, err
+	}
+	return s.searchPublishedCourses(ctx, userID, search, limit, offset, nil)
+}
 
-	lookup, lookupErr := s.publishedCourseListCache.Lookup(
-		ctx,
-		page,
-	)
-
-	switch {
-	case lookupErr != nil:
-		// 调用方自己的上下文已经结束就不再回源；其余缓存故障只降级到 PostgreSQL。
-		if contextErr := ctx.Err(); contextErr != nil {
-			return nil, contextErr
+func normalizeCourseSearch(search model.CourseSearch) (model.CourseSearch, error) {
+	search.Keyword = strings.TrimSpace(search.Keyword)
+	switch search.Field {
+	case model.CourseSearchByName, model.CourseSearchByTeacherName:
+		if search.Keyword == "" || !utf8.ValidString(search.Keyword) ||
+			strings.ContainsRune(search.Keyword, 0) || utf8.RuneCountInString(search.Keyword) > 120 {
+			return model.CourseSearch{}, ErrInvalidCourseSearch
 		}
+	case model.CourseSearchByTeacherID:
+		if !isValidCourseID(search.Keyword) {
+			return model.CourseSearch{}, ErrInvalidCourseSearch
+		}
+		search.Keyword = strings.ToLower(search.Keyword)
+	default:
+		return model.CourseSearch{}, ErrInvalidCourseSearch
+	}
+	if search.Field == model.CourseSearchByTeacherName && search.Match == "" {
+		search.Match = model.TeacherNameMatchExact
+	}
+	if search.Match != "" && (search.Field != model.CourseSearchByTeacherName ||
+		(search.Match != model.TeacherNameMatchExact && search.Match != model.TeacherNameMatchPartial)) {
+		return model.CourseSearch{}, ErrInvalidCourseSearch
+	}
+	return search, nil
+}
 
-	case lookup.Hit:
-		// 命中空页与未命中必须区分：空页返回长度为零的非 nil 切片。
-		if lookup.Courses == nil {
+func (s *CourseService) searchPublishedCourses(
+	ctx context.Context, userID string, search model.CourseSearch, limit, offset int, after *model.PublishedCoursePosition,
+) ([]model.Course, error) {
+	switch {
+	case search.Field == model.CourseSearchByTeacherName && search.Match == model.TeacherNameMatchExact:
+		absent, err := s.authorizeExactTeacherSearch(ctx, userID, search.Keyword)
+		if err != nil {
+			return nil, err
+		}
+		if absent {
 			return []model.Course{}, nil
 		}
-
-		return lookup.Courses, nil
+	case search.Field == model.CourseSearchByTeacherName && search.Match == model.TeacherNameMatchPartial:
+		generation, _, err := s.activeTeacherNameSearchState(ctx, userID)
+		if err != nil {
+			return nil, err
+		}
+		if after == nil {
+			return s.searchPublishedByName(ctx, search, limit, offset, generation)
+		}
+	case search.Field == model.CourseSearchByName && search.Match == "":
+		if _, err := s.getActiveUser(ctx, userID); err != nil {
+			return nil, err
+		}
+		if after == nil {
+			return s.searchPublishedByName(ctx, search, limit, offset, "")
+		}
+	case search.Field == model.CourseSearchByTeacherID && search.Match == "":
+		_, absent, err := s.authorizeCourseUUIDSearch(ctx, userID, search.Keyword, true)
+		if err != nil {
+			return nil, err
+		}
+		if absent {
+			return []model.Course{}, nil
+		}
 	}
-
-	courses, repositoryErr := s.courseRepository.ListPublished(
-		ctx,
-		limit,
-		offset,
-	)
-
-	if repositoryErr != nil {
-		// 数据库读取失败时禁止回填，避免把一次失败固化成 30 秒缓存。
-		return nil, repositoryErr
+	if after != nil {
+		return s.readPublishedCoursesAfter(ctx, &search, limit, *after)
 	}
-
-	// 只有 Lookup 成功返回的代号才可信：回填失败只影响命中率，不影响本次响应。
-	if lookupErr == nil && lookup.Generation != "" {
-		_ = s.publishedCourseListCache.Store(
-			ctx,
-			page,
-			lookup.Generation,
-			courses,
-		)
-	}
-
-	return courses, nil
+	return s.withPublishedCourseSearchQuery(ctx, func(queryCtx context.Context) ([]model.Course, error) {
+		return s.courseRepository.SearchPublished(queryCtx, search, limit, offset)
+	})
 }
 
 // normalizeCourseTitle 去除标题两侧空格并校验字符长度。
@@ -801,20 +878,40 @@ func (s *CourseService) getActiveUser(
 
 // invalidatePublishedCourseListBestEffort 在数据库写入成功后尽力切换共享代号。
 //
-// 失效失败只影响后续命中率：不打日志、不改写已经成功的数据库结果、不启动后台协程，
-// 也不把底层 Redis 错误带给上层。这里刻意沿用当前请求的上下文：请求已经结束就不再
-// 偷偷继续执行 Redis 操作，旧缓存最多由页面 TTL 兜底自然过期。
+// 数据库已经确认写入成功，客户端断开后仍可在独立时限内尝试切代。
+// 切代失败时保留数据库写入结果，由旧页面的 TTL 兜底。
 func (s *CourseService) invalidatePublishedCourseListBestEffort(
 	ctx context.Context,
+	courseID string,
 ) {
-
 	if s == nil || s.publishedCourseListCache == nil {
 		return
 	}
 
-	_ = s.publishedCourseListCache.Invalidate(
-		ctx,
+	invalidationCtx, cancel := context.WithTimeout(
+		context.WithoutCancel(ctx),
+		publishedCourseListInvalidationTimeout,
 	)
+	defer cancel()
+
+	err := s.publishedCourseListCache.Invalidate(invalidationCtx)
+	if err == nil {
+		return
+	}
+
+	failures := s.invalidationFailures.Add(1)
+	if s.logger != nil {
+		reason := "cache_error"
+		if errors.Is(err, context.DeadlineExceeded) || errors.Is(invalidationCtx.Err(), context.DeadlineExceeded) {
+			reason = "deadline_exceeded"
+		}
+		s.logger.Warn(
+			"published course list cache invalidation failed",
+			zap.String("course_id", courseID),
+			zap.String("reason", reason),
+			zap.Uint64("failure_count", failures),
+		)
+	}
 }
 
 // normalizeCoursePagination 校验并规范化课程列表分页参数。

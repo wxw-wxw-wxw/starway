@@ -193,6 +193,9 @@ func TestRedisSharedClientLifecycle(t *testing.T) {
 	if client == nil {
 		t.Fatal("共享客户端不得为空")
 	}
+	if !client.Options().ContextTimeoutEnabled {
+		t.Fatal("共享客户端的网络读写必须遵守命令上下文的截止时间")
+	}
 
 	// 缓存适配器接的是调用方持有的客户端：装配层只有这一个连接池。
 	contextCache := NewRedisContextCache(client)

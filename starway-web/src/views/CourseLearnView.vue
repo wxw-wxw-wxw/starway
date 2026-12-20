@@ -361,7 +361,7 @@ async function saveProgress(markCompleted: boolean): Promise<void> {
                 进度读取失败：{{ progress.state.error }}
                 <el-button size="small" @click="progress.load">重试</el-button>
               </p>
-              <template>
+              <div class="progress-form">
                 <!--
                   读取期间**保留**表单与按钮（禁用），而不是整块换成加载态：
                   否则用户看到的是一闪而过的空白，而且「按钮不存在」和「按钮不可点」
@@ -420,7 +420,7 @@ async function saveProgress(markCompleted: boolean): Promise<void> {
                 <p class="field-hint">
                   进度只来自服务端记录：打开页面不会自动累加时长，必须显式保存。
                 </p>
-              </template>
+              </div>
             </template>
           </div>
         </div>

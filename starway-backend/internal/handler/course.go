@@ -53,12 +53,14 @@ type CourseService interface {
 		offset int,
 	) ([]model.Course, error)
 
-	ListPublishedCourses(
+	ListPublishedCoursePage(
 		ctx context.Context,
 		userID string,
+		search *model.CourseSearch,
 		limit int,
 		offset int,
-	) ([]model.Course, error)
+		cursor string,
+	) (service.PublishedCoursePage, error)
 }
 
 // CourseHandler 负责课程相关的 HTTP 请求与响应。
@@ -130,6 +132,8 @@ type courseListResponse struct {
 	Limit int `json:"limit"`
 
 	Offset int `json:"offset"`
+
+	NextCursor string `json:"next_cursor,omitempty"`
 }
 
 // serviceInput 将原始 JSON 字段转换为业务层更新参数。
@@ -1035,12 +1039,22 @@ func (h *CourseHandler) ListPublished(
 		return
 	}
 
-	courses, err := h.courseService.ListPublishedCourses(
-		c.Request.Context(),
-		userID,
-		limit,
-		offset,
-	)
+	ctx := c.Request.Context()
+	query := c.Request.URL.Query()
+	cursor := query.Get("cursor")
+	if query.Has("cursor") && (cursor == "" || query.Has("offset") || len(query["cursor"]) != 1) {
+		h.writeCourseListError(c, userID, "list published courses failed", service.ErrInvalidPublishedCourseCursor)
+		return
+	}
+	var search *model.CourseSearch
+	if query.Has("search_by") || query.Has("q") || query.Has("match") {
+		search = &model.CourseSearch{
+			Field:   model.CourseSearchField(query.Get("search_by")),
+			Keyword: query.Get("q"),
+			Match:   model.TeacherNameMatch(query.Get("match")),
+		}
+	}
+	page, err := h.courseService.ListPublishedCoursePage(ctx, userID, search, limit, offset, cursor)
 
 	if err != nil {
 
@@ -1054,14 +1068,9 @@ func (h *CourseHandler) ListPublished(
 		return
 	}
 
-	c.JSON(
-		http.StatusOK,
-		newCourseListResponse(
-			courses,
-			limit,
-			offset,
-		),
-	)
+	response := newCourseListResponse(page.Courses, limit, offset)
+	response.NextCursor = page.NextCursor
+	c.JSON(http.StatusOK, response)
 }
 
 // ListMine 返回当前教师创建的课程。
@@ -1217,6 +1226,34 @@ func (h *CourseHandler) writeCourseListError(
 ) {
 
 	switch {
+
+	case errors.Is(err, service.ErrPublishedCourseListBusy):
+		c.Header("Retry-After", "1")
+		c.JSON(
+			http.StatusServiceUnavailable,
+			errorResponse{
+				Code:    "course_list_busy",
+				Message: "课程列表暂时繁忙，请稍后重试",
+			},
+		)
+
+	case errors.Is(err, service.ErrInvalidCourseSearch):
+		c.JSON(http.StatusBadRequest, errorResponse{
+			Code:    "invalid_course_search",
+			Message: "请输入所选搜索方式对应的名称或完整教师编号",
+		})
+
+	case errors.Is(err, service.ErrPublishedCourseCursorRequired):
+		c.JSON(http.StatusBadRequest, errorResponse{
+			Code:    "course_cursor_required",
+			Message: "第 21 页起请使用上一页返回的 cursor 翻页",
+		})
+
+	case errors.Is(err, service.ErrInvalidPublishedCourseCursor):
+		c.JSON(http.StatusBadRequest, errorResponse{
+			Code:    "invalid_course_cursor",
+			Message: "课程分页游标无效，请返回前 20 页重新翻页",
+		})
 
 	case errors.Is(
 		err,

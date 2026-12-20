@@ -260,6 +260,16 @@ func (r *integrationCourseRepository) ListByTeacher(
 	return nil, nil
 }
 
+func (r *integrationCourseRepository) SearchPublished(
+	context.Context, model.CourseSearch, int, int,
+) ([]model.Course, error) {
+	return nil, errors.New("unexpected search in course cache fixture")
+}
+
+func (r *integrationCourseRepository) ListPublishedAfter(context.Context, *model.CourseSearch, int, model.PublishedCoursePosition) ([]model.Course, error) {
+	return nil, errors.New("unexpected cursor in course cache fixture")
+}
+
 func (r *integrationCourseRepository) ListPublished(
 	_ context.Context,
 	_ int,

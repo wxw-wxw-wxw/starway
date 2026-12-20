@@ -17,6 +17,7 @@ import type { ReviewItem } from '@/api/review/parse'
 import type { SelfAssessment } from '@/api/review/enums'
 import { useSession } from '@/auth/useSession'
 import StateBlock from '@/components/StateBlock.vue'
+import RecoveryWarning from '@/components/RecoveryWarning.vue'
 import SidePanel from '@/components/ai/SidePanel.vue'
 import { renderMarkdown } from '@/markdown/render'
 import { createReviewSessionStore } from '@/review/sessionStore'
@@ -356,6 +357,7 @@ function backToPlan(): void {
           </p>
         </section>
 
+        <RecoveryWarning />
         <!-- 未确认的操作 -->
         <section
           v-if="state.unresolved !== null"

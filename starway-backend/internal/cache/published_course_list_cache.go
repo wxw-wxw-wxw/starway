@@ -14,7 +14,7 @@ import (
 )
 
 const (
-	// DefaultPublishedCourseListCacheTTL 是页面缓存的固定生存时间。
+	// DefaultPublishedCourseListCacheTTL 是页面缓存的默认生存时间上限。
 	DefaultPublishedCourseListCacheTTL = 30 * time.Second
 
 	// DefaultPublishedCourseListCacheNamespace 是已发布课程列表的默认键命名空间。

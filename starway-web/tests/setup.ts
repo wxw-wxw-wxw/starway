@@ -23,18 +23,20 @@ if (typeof globalThis.ResizeObserver === 'undefined') {
   vi.stubGlobal('ResizeObserver', ResizeObserverStub)
 }
 
-if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
-  vi.stubGlobal('matchMedia', (query: string) => ({
-    matches: false,
-    media: query,
-    onchange: null,
-    addListener: () => {},
-    removeListener: () => {},
-    addEventListener: () => {},
-    removeEventListener: () => {},
-    dispatchEvent: () => false,
-  }))
-}
+beforeEach(() => {
+  if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
+    vi.stubGlobal('matchMedia', (query: string) => ({
+      matches: false,
+      media: query,
+      onchange: null,
+      addListener: () => {},
+      removeListener: () => {},
+      addEventListener: () => {},
+      removeEventListener: () => {},
+      dispatchEvent: () => false,
+    }))
+  }
+})
 
 /**
  * jsdom 没有实现 ObjectURL。

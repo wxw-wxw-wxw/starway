@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import type { VueWrapper } from '@vue/test-utils'
 
 import { createFetchStub, emptyResponse, errorResponse } from './helpers/fetchStub'
@@ -42,6 +42,18 @@ function buttonByText(wrapper: VueWrapper, text: string) {
 }
 
 describe('应用外壳', () => {
+  it('窄屏默认收起导航，展开后切换页面自动收起', async () => {
+    const compact = window.matchMedia('(max-width: 800px)')
+    vi.stubGlobal('matchMedia', () => ({ ...compact, matches: true }))
+    const { wrapper, router, settle } = await mountSignedIn('/app/student')
+    expect(wrapper.get('.app-shell').classes()).toContain('app-shell--collapsed')
+    await wrapper.get('button[aria-label="展开导航"]').trigger('click')
+    expect(wrapper.get('.app-shell').classes()).not.toContain('app-shell--collapsed')
+    await router.push('/app/account')
+    await settle()
+    expect(wrapper.get('.app-shell').classes()).toContain('app-shell--collapsed')
+  })
+
   it('只显示本批真实可用的导航，不放未实现的假入口', async () => {
     const { wrapper } = await mountSignedIn('/app/student')
 
@@ -52,7 +64,7 @@ describe('应用外壳', () => {
       '学习概览',
       '课程广场',
       '我的课程',
-      'AI 工作台',
+      'Polaris',
       '学习偏好',
       '学习记录',
       '复习中心',
@@ -93,7 +105,7 @@ describe('应用外壳', () => {
     expect(wrapper.findAll('.app-sidebar__link').map((link) => link.text())).toEqual([
       '教学概览',
       '教学管理',
-      'AI 工作台',
+      'Polaris',
       '学习偏好',
       '学习记录',
       '系统状态',
@@ -104,6 +116,10 @@ describe('应用外壳', () => {
       '复习中心',
     )
     expect(wrapper.find('.app-header__role').text()).toBe('教师')
+    expect(wrapper.get('.app-header .polaris-link').attributes('href')).toBe('/app/ai')
+    expect(wrapper.get('.home-links a[href="/app/ai"]').text()).toContain('Polaris')
+    expect(wrapper.get('.home-welcome a').attributes('href')).toBe('/app/teaching')
+    expect(wrapper.find('.home-links a[href="/app/reviews"]').exists()).toBe(false)
   })
 
   it('角色首页展示真实身份与明确的入口，不伪造业务数据', async () => {
@@ -112,7 +128,10 @@ describe('应用外壳', () => {
     expect(wrapper.text()).toContain('学生工作台')
     expect(wrapper.text()).toContain(STUDENT_PROFILE.username)
     // 首页给出真实存在的入口，而不是「本批没有数据」或编造的数字。
-    expect(wrapper.text()).toContain('从这里进入课程')
+    expect(wrapper.get('.home-welcome a').attributes('href')).toBe('/app/my-courses')
+    expect(wrapper.get('.home-welcome a').text()).toContain('我的课程')
+    expect(wrapper.get('.home-links a[href="/app/courses"]').text()).toContain('课程广场')
+    expect(wrapper.get('.home-links a[href="/app/reviews"]').text()).toContain('复习中心')
     expect(wrapper.text()).not.toContain('本批没有可展示的业务数据')
     expect(wrapper.text()).not.toContain('暂无课程')
   })
@@ -220,7 +239,7 @@ describe('管理员页面', () => {
     const links = wrapper.findAll('.app-sidebar__link').map((link) => link.text())
     expect(links).toEqual(['管理员说明', '系统状态', '账号信息'])
     // 管理员不显示 AI 入口，也不因此被前端当成别的角色放行。
-    expect(links.some((label) => label.includes('AI'))).toBe(false)
+    expect(wrapper.find('a[href="/app/ai"]').exists()).toBe(false)
   })
 })
 

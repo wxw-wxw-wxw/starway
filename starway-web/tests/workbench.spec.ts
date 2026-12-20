@@ -1,9 +1,11 @@
-import { flushPromises } from '@vue/test-utils'
+import { flushPromises, mount } from '@vue/test-utils'
 import { describe, expect, it } from 'vitest'
 
 import { createAiApi } from '@/api/ai/aiApi'
 import { createSessionStore } from '@/auth/sessionStore'
+import RunPanel from '@/components/ai/RunPanel.vue'
 import { createWorkbench } from '@/workbench/store'
+import { workbenchKey } from '@/workbench/useWorkbench'
 
 import {
   CONVERSATION_ID,
@@ -321,6 +323,44 @@ describe('事件流与正式发布', () => {
 
     expect(workbench.publishedAnswer.value).toBeNull()
     expect(workbench.hasIllegalResult.value).toBe(true)
+  })
+
+  it.each(['clarification', 'reupload'] as const)('%s 显示下一步，且没有正式答案', async (outcome) => {
+    const stream = controlledSse()
+    const { workbench, stub } = await readyHarness(
+      routeTable({ messages: turnResponse({}, 202), stream: stream.response }),
+    )
+    const view = mount(RunPanel, { global: { provide: { [workbenchKey as symbol]: workbench } } })
+    try {
+      workbench.state.draftContent = '请根据现有条件继续。'
+      const sending = workbench.send()
+      await tick()
+      const requestId = askedRequestId(stub)
+      stream.push(startedFrame(requestId))
+      stream.push(outcome === 'clarification'
+        ? completedFrame(answerMainResult({
+          result_kind: 'clarification', check_strength: null, termination_reason: 'clarification_released',
+          body: '需要补充条件后才能继续',
+        }), requestId)
+        : completedFrame(null, requestId, {
+          vision_status: 'needs_reupload', next_action: 'reupload_image', prompt: '题图过于模糊',
+        }))
+      stream.close()
+      await sending
+      await tick()
+
+      expect(workbench.publishedAnswer.value).toBeNull()
+      if (outcome === 'clarification') {
+        expect(view.find('textarea[placeholder="回答助手的追问"]').exists()).toBe(true)
+      } else {
+        expect(view.text()).toContain('请重新选择并上传图片后再提问')
+        expect(view.find('textarea').exists()).toBe(false)
+      }
+    } finally {
+      stream.close()
+      view.unmount()
+      workbench.dispose()
+    }
   })
 
   it('断流后自动做一次只读核对，不重连 stream', async () => {

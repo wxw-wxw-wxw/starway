@@ -256,6 +256,75 @@ describe('教师侧页面：真实形状下能渲染并给出真实操作入口'
     expect(wrapper.text()).toContain('学生此时还看不到')
   })
 
+  it('评分同步历次列表，发布后重读并撤销未发布提示', async () => {
+    let graded = false
+    let published = false
+    const current = () =>
+      managedAttempt({
+        status: graded ? 'graded' : 'submitted',
+        score: graded ? '88.50' : null,
+        feedback: graded ? '不错' : null,
+        graded_at: graded ? '2026-10-16T11:00:00.000001Z' : null,
+        grade_published_at: published ? '2026-10-16T12:00:00.000001Z' : null,
+        version: published ? 3 : graded ? 2 : 1,
+      })
+    const { wrapper } = await mountView(
+      TeachingAssignmentView,
+      'teacher',
+      '/app/teaching/assignments/:assignmentId',
+      {
+        [`/api/v1/submission-attempts/${ATTEMPT_ID}/grade`]: () => {
+          graded = true
+          return jsonResponse(attemptDetail(current()))
+        },
+        [`/api/v1/submission-attempts/${ATTEMPT_ID}`]: () => jsonResponse(attemptDetail(current())),
+        [`/api/v1/submissions/${SUBMISSION_ID}/attempts`]: () =>
+          jsonResponse(submissionHistory([current()])),
+        [`${ASSIGNMENT}/grades/publish`]: () => {
+          published = true
+          return jsonResponse({ published_count: 1 })
+        },
+        [ASSIGNMENT]: () => jsonResponse(assignment({ status: 'published', max_score: '100.00' })),
+        [`${ASSIGNMENT}/submissions`]: () =>
+          jsonResponse(
+            managedList([
+              managedListItem({
+                latest_attempt_status: graded ? 'graded' : 'submitted',
+                score: graded ? '88.50' : null,
+                grade_published: published,
+              }),
+            ]),
+          ),
+      },
+    )
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text().includes('查看次数'))
+      ?.trigger('click')
+    await flushPromises()
+    const input = wrapper.find('input[placeholder="例如 85.5"]')
+    await input.setValue('88.5')
+    input.element
+      .closest('form')
+      ?.dispatchEvent(new Event('submit', { bubbles: true, cancelable: true }))
+    await flushPromises()
+    expect(wrapper.find('.attempt-list').text()).toContain('v2')
+    expect(wrapper.find('.data-table').text()).toContain('88.50')
+    expect(wrapper.text()).toContain('学生此时还看不到')
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === '发布成绩…')
+      ?.trigger('click')
+    await wrapper
+      .findAll('button')
+      .find((button) => button.text() === '确认发布当前最新已评分次数')
+      ?.trigger('click')
+    await flushPromises()
+    expect(wrapper.find('.attempt-list').text()).toContain('v3')
+    expect(wrapper.find('.data-table').text()).toContain('已发布')
+    expect(wrapper.text()).not.toContain('学生此时还看不到')
+  })
+
   it('草稿作业：给出保存入口；已发布作业：不显示会失败的编辑保存', async () => {
     const draft = await mountView(
       TeachingAssignmentView,
